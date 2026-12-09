@@ -1,6 +1,7 @@
-import { getPool, isCustom, type RocketQuestion } from "./questions";
+import { getPool, isCustom, type MahallaQuestion } from "./questions";
 
-export type TierId = "ground" | "clouds" | "space" | "planet";
+// How close a neighbour lives to the owner, from their score.
+export type TierId = "nextdoor" | "street" | "mahalla" | "far";
 
 export interface Tier {
   id: TierId;
@@ -9,10 +10,10 @@ export interface Tier {
 }
 
 export const TIERS: Tier[] = [
-  { id: "planet", label: "2027 sayyorasi", min: 9 },
-  { id: "space", label: "Kosmos", min: 7 },
-  { id: "clouds", label: "Bulutlar", min: 4 },
-  { id: "ground", label: "Yerda qolding", min: 0 },
+  { id: "nextdoor", label: "Devor-darmiyon qo'shni", min: 9 },
+  { id: "street", label: "Ko'chadosh", min: 7 },
+  { id: "mahalla", label: "Mahalladosh", min: 4 },
+  { id: "far", label: "Narigi mahalladan", min: 0 },
 ];
 
 export interface QuestionResult {
@@ -62,10 +63,10 @@ export interface VerdictLine {
 }
 
 /**
- * Bashorat opa verdict: for each pool question, what most friends guessed vs the owner's answer.
+ * Neighbours' opinion: for each pool question, what most friends guessed vs the owner's answer.
  * Custom questions are excluded. Sorted with the biggest surprises first.
  */
-export function verdict(questions: RocketQuestion[], answers: number[], allGuesses: Record<number, number>[]): VerdictLine[] {
+export function verdict(questions: MahallaQuestion[], answers: number[], allGuesses: Record<number, number>[]): VerdictLine[] {
   if (allGuesses.length === 0) return [];
   const lines: VerdictLine[] = [];
   questions.forEach((rq, idx) => {

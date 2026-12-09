@@ -6,18 +6,20 @@ CREATE TABLE users (
   created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
-CREATE TABLE rockets (
+CREATE TABLE mahallas (
   code TEXT PRIMARY KEY,
   owner_tg_id INTEGER NOT NULL UNIQUE REFERENCES users(tg_id),
-  questions TEXT NOT NULL,        -- JSON RocketQuestion[]
+  questions TEXT NOT NULL,        -- JSON MahallaQuestion[]
   answers TEXT NOT NULL,          -- JSON number[]
   hidden_custom TEXT NOT NULL DEFAULT '[]', -- JSON number[] of slots hidden after reports
+  skin TEXT NOT NULL DEFAULT 'klassik',
   created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+-- One row per neighbour: a friend who played the owner's questions.
 CREATE TABLE attempts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  rocket_code TEXT NOT NULL REFERENCES rockets(code),
+  mahalla_code TEXT NOT NULL REFERENCES mahallas(code),
   friend_tg_id INTEGER NOT NULL REFERENCES users(tg_id),
   guesses TEXT NOT NULL,          -- JSON {slot: option}
   correct INTEGER NOT NULL,
@@ -25,19 +27,28 @@ CREATE TABLE attempts (
   score10 INTEGER NOT NULL,
   tier TEXT NOT NULL,
   wish TEXT NOT NULL,
-  revealed INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-  UNIQUE (rocket_code, friend_tg_id)
+  UNIQUE (mahalla_code, friend_tg_id)
 );
-CREATE INDEX attempts_rocket ON attempts(rocket_code, score10 DESC);
+CREATE INDEX attempts_mahalla ON attempts(mahalla_code, score10 DESC);
+
+-- Skins a user has bought. The free skin is never stored.
+CREATE TABLE skins_owned (
+  tg_id INTEGER NOT NULL,
+  skin TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  PRIMARY KEY (tg_id, skin)
+);
 
 CREATE TABLE payments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tg_id INTEGER NOT NULL,
-  target TEXT NOT NULL,           -- attempt id or 'all:<rocket_code>'
-  stars INTEGER NOT NULL,
-  charge_id TEXT NOT NULL UNIQUE,
-  created_at INTEGER NOT NULL DEFAULT (unixepoch())
+  target TEXT NOT NULL,           -- 'skin:<id>'
+  provider TEXT NOT NULL DEFAULT 'stars', -- 'stars' today; other providers later
+  amount INTEGER NOT NULL,        -- in the provider's unit (Stars for 'stars')
+  charge_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  UNIQUE (provider, charge_id)
 );
 
 CREATE TABLE sponsors (
@@ -48,9 +59,9 @@ CREATE TABLE sponsors (
 );
 
 CREATE TABLE reports (
-  rocket_code TEXT NOT NULL,
+  mahalla_code TEXT NOT NULL,
   question_idx INTEGER NOT NULL,
   reporter_tg_id INTEGER NOT NULL,
   created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-  UNIQUE (rocket_code, question_idx, reporter_tg_id)
+  UNIQUE (mahalla_code, question_idx, reporter_tg_id)
 );

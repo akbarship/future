@@ -1,21 +1,35 @@
 import { useCallback, useEffect, useState } from "react";
-import type { VerdictLine } from "../../../shared/score";
-import { api, type Dashboard as Data } from "../lib/api";
+import { MILESTONES, WISH_UNLOCK } from "../../../shared/mahalla";
+import { tierLabel, type VerdictLine } from "../../../shared/score";
+import { api, type Dashboard as Data, type OwnedSkin } from "../lib/api";
 import { haptic, payInvoice } from "../lib/tg";
-import { Opa } from "../components/Opa";
-import { RocketScene } from "../components/RocketScene";
+import { Loading } from "../components/Loading";
+import { Icon } from "../components/Icon";
 import { ShareActions } from "../components/ShareActions";
+import { SceneBlock, SkinSwatch, type SceneHouse } from "../scene/MahallaScene";
+
+// Long lists fold after this many rows, so a big mahalla stays one short scroll.
+const FRIENDS_SHOWN = 10;
+const WISHES_SHOWN = 5;
 
 function verdictText(v: VerdictLine): string {
   return v.matches
-    ? `Do'stlaringizning ${v.topGuessPct}% i to'g'ri topdi: "${v.ownerAnswer}".`
-    : `Do'stlaringizning ${v.topGuessPct}% i "${v.topGuess}" deb o'ylaydi. Siz esa "${v.ownerAnswer}" dedingiz.`;
+    ? `Qo'shnilarning ${v.topGuessPct}% i to'g'ri topdi: "${v.ownerAnswer}".`
+    : `Qo'shnilarning ${v.topGuessPct}% i "${v.topGuess}" deb o'ylaydi. Siz esa "${v.ownerAnswer}" degansiz.`;
 }
 
-export function Dashboard({ name }: { name: string }) {
+interface Props {
+  owner: { name: string; photo: string | null };
+  onEditQuestions: () => void;
+}
+
+export function Dashboard({ owner, onEditQuestions }: Props) {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [paying, setPaying] = useState(false);
+  const [skinBusy, setSkinBusy] = useState<string | null>(null);
+  const [allFriends, setAllFriends] = useState(false);
+  const [allWishes, setAllWishes] = useState(false);
+  const name = owner.name;
 
   const load = useCallback(() => {
     api.dashboard().then(setData, (e) => setErr((e as Error).message));
@@ -28,107 +42,177 @@ export function Dashboard({ name }: { name: string }) {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [load]);
 
-  async function reveal(target: number | "all") {
+  async function pickSkin(skin: OwnedSkin) {
     haptic.tap();
-    setPaying(true);
+    setSkinBusy(skin.id);
+    setErr(null);
     try {
-      const { link } = await api.reveal(target);
-      if (await payInvoice(link)) {
+      const r = await api.setSkin(skin.id);
+      if (r.applied) {
         haptic.ok();
-        // The bot marks the wish as revealed when Telegram confirms payment; give the webhook a moment.
+        load();
+      } else if (r.link && (await payInvoice(r.link))) {
+        haptic.ok();
+        // The bot applies the skin when Telegram confirms the payment; give the webhook a moment.
         setTimeout(load, 1500);
       }
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(`Ko'rinish o'zgarmadi: ${(e as Error).message}`);
     } finally {
-      setPaying(false);
+      setSkinBusy(null);
     }
   }
 
-  if (err && !data) return <div className="page"><p className="error">{err}</p></div>;
-  if (!data?.rocket) return <div className="page center">🚀</div>;
+  if (err && !data) {
+    return (
+      <div className="page center">
+        <p className="error">{err}</p>
+      </div>
+    );
+  }
+  if (!data?.mahalla) return <Loading />;
 
-  const { rocket, friends, wishes, verdict, prices } = data;
-  const top = friends.slice(0, 3);
-  const hidden = wishes.filter((w) => !w.author).length;
+  const { mahalla, friends, milestones, wishes, wishCount, wishesLocked, verdict, skins } = data;
+  const houses: SceneHouse[] = friends.map((f) => ({ seed: f.seed, name: f.name, photo: f.photo, tier: f.tier }));
+  const next = milestones.next;
+  const prevAt = next ? (MILESTONES[MILESTONES.findIndex((m) => m.id === next.id) - 1]?.at ?? 0) : 0;
 
   return (
     <div className="page">
-      <p className="kicker">Kelajagim 2027</p>
-      <h1>{name}ning raketasi</h1>
+      <SceneBlock owner={owner} houses={houses} skin={mahalla.skin} />
 
-      <RocketScene ownerName={name} friends={friends} />
+      <header className="title">
+        <h1>{name} mahallasi</h1>
+        <p className="hint">{friends.length === 0 ? "Hali qo'shni yo'q" : `${friends.length} ta qo'shni`}</p>
+      </header>
 
-      {friends.length === 0 ? (
-        <Opa>Hali hech kim o'ynamadi. Havolani yuboring, kim sizni yaxshi bilishini birinchi bo'lib ko'ramiz.</Opa>
-      ) : (
-        <div className="podium">
-          {top.map((f, i) => (
-            <div key={i} className={`podium-item p${i + 1}`}>
-              <span className="medal">{["🥇", "🥈", "🥉"][i]}</span>
-              <b>{f.name}</b>
-              <span>{f.score10}/10</span>
-            </div>
-          ))}
-          <p className="hint">Jami {friends.length} kishi o'ynadi</p>
+      {next && (
+        <div className="goal">
+          <p>
+            <b>{next.label}</b> ochilishiga yana {next.left} ta qo'shni
+          </p>
+          <div className="goal-track" aria-hidden>
+            {Array.from({ length: next.at - prevAt }, (_, i) => (
+              <i key={i} className={prevAt + i < friends.length ? "on" : undefined} />
+            ))}
+          </div>
         </div>
       )}
 
       <ShareActions
-        link={rocket.link}
-        shareText={`${name} 2027-yil haqida ${rocket.questionCount} ta savolga javob berdi. Meni qanchalik bilasan? 🚀`}
+        link={mahalla.link}
+        cta="Do'stlarni chaqirish"
+        shareText={`${name} o'zi haqida ${mahalla.questionCount} ta savolga javob berdi. Uni qanchalik bilasiz? Ko'p topsangiz, mahallasida yaqin qo'shni bo'lasiz.`}
         card={{
-          kicker: "Kelajagim 2027",
-          title: "Meni qanchalik bilasiz?",
-          sub: friends.length ? `${friends.length} kishi o'ynadi. Siz nechanchi o'rinda bo'lasiz?` : "2027-yilim haqida 10 ta savol.",
-          footer: "Link stikerni bosing 👆",
+          title: `${name} mahallasida kim yashaydi?`,
+          sub: friends.length
+            ? `${friends.length} ta qo'shni bor. Siz qanchalik yaqin yashaysiz?`
+            : `${mahalla.questionCount} ta savol. Meni qancha yaxshi bilsangiz, shuncha yaqin qo'shni bo'lasiz.`,
+          footer: "Havola stikerini bosing",
+          scene: { owner: name, houses, skin: mahalla.skin },
         }}
       />
 
-      {verdict.length > 0 && (
-        <section className="verdict">
-          <h2>Bashorat opa xulosasi</h2>
-          {verdict.slice(0, 3).map((v) => (
-            <div key={v.questionId} className={`verdict-line${v.matches ? "" : " surprise"}`}>
-              <b>{v.q}</b>
-              <p>{verdictText(v)}</p>
-            </div>
-          ))}
-          <ShareActions
-            link={rocket.link}
-            shareText="Bashorat opa xulosasi 🔮 Siz meni qanchalik bilasiz?"
-            card={{
-              kicker: "Bashorat opa xulosasi 🔮",
-              title: verdict[0].q,
-              big: `${verdict[0].topGuessPct}%`,
-              sub: verdictText(verdict[0]),
-              footer: "Link stikerni bosing 👆",
-            }}
-          />
-        </section>
-      )}
-
-      <section className="wishes">
-        <h2>Tilaklar ({wishes.length})</h2>
-        {wishes.length === 0 && <p className="hint">Do'stlaringiz o'ynagach, tilaklari shu yerda chiqadi.</p>}
-        {wishes.map((w) => (
-          <div key={w.id} className="wish">
-            <p>{w.text}</p>
-            {w.author ? (
-              <span className="author">— {w.author}</span>
-            ) : (
-              <button className="btn small" disabled={paying} onClick={() => reveal(w.id)}>
-                Kim yozdi? {prices.one}⭐
-              </button>
-            )}
-          </div>
-        ))}
-        {hidden > 1 && (
-          <button className="btn primary" disabled={paying} onClick={() => reveal("all")}>
-            Barchasini ochish · {prices.all}⭐
+      <section className="section">
+        <h2>Qo'shnilar</h2>
+        {friends.length === 0 ? (
+          <p className="hint">Hali hech kim ko'chib kelmadi. Havolani yuboring: birinchi qo'shni kim bo'lishini ko'ramiz.</p>
+        ) : (
+          <ol className="rows">
+            {(allFriends ? friends : friends.slice(0, FRIENDS_SHOWN)).map((f, i) => (
+              <li key={f.seed} className="row-item">
+                <span className="rank">{i + 1}</span>
+                {f.photo ? <img className="face" src={f.photo} alt="" /> : <span className="face">{f.name.slice(0, 1).toUpperCase()}</span>}
+                <span className="row-main">
+                  <b>{f.name}</b>
+                  <small>{tierLabel(f.tier)}</small>
+                </span>
+                <span className="row-end figure">{f.score10}/10</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        {!allFriends && friends.length > FRIENDS_SHOWN && (
+          <button className="btn-quiet more" onClick={() => setAllFriends(true)}>
+            Hammasini ko'rish ({friends.length})
           </button>
         )}
       </section>
+
+      <section className="section">
+        <h2>Tilaklar</h2>
+        {wishesLocked ? (
+          <div className="locked">
+            <Icon name="lock" />
+            <p>
+              {wishCount === 0 ? "Tilaklar choyxonada o'qiladi." : `${wishCount} ta tilak choyxonada kutmoqda.`} Choyxona {WISH_UNLOCK} ta qo'shni
+              yig'ilganda ochiladi{next ? `: yana ${next.left} ta qoldi` : ""}.
+            </p>
+          </div>
+        ) : (
+          <ul className="rows">
+            {(allWishes ? wishes : wishes.slice(0, WISHES_SHOWN)).map((w) => (
+              <li key={w.id} className="wish">
+                <p>{w.text}</p>
+                <small>{w.author}</small>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!wishesLocked && !allWishes && wishes.length > WISHES_SHOWN && (
+          <button className="btn-quiet more" onClick={() => setAllWishes(true)}>
+            Hammasini ko'rish ({wishes.length})
+          </button>
+        )}
+      </section>
+
+      {verdict.length > 0 && (
+        <section className="section">
+          <h2>Qo'shnilar fikri</h2>
+          <ul className="rows">
+            {verdict.slice(0, 3).map((v) => (
+              <li key={v.questionId} className="wish">
+                <b>{v.q}</b>
+                <p className={v.matches ? "hint" : undefined}>{verdictText(v)}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="section">
+        <h2>Mahalla ko'rinishi</h2>
+        <p className="hint">Tanlagan uslubingizni mahallangizni ochgan hamma ko'radi.</p>
+        <div className="skins">
+          {skins.map((s) => {
+            const active = s.id === mahalla.skin;
+            return (
+              <button key={s.id} className={`skin${active ? " on" : ""}`} disabled={!!skinBusy || active} aria-pressed={active} onClick={() => pickSkin(s)}>
+                <SkinSwatch skin={s.id} />
+                <b>{s.label}</b>
+                <small>
+                  {active ? (
+                    "Tanlangan"
+                  ) : s.owned ? (
+                    "Qo'yish"
+                  ) : (
+                    <>
+                      {s.price} <Icon name="star" size={13} />
+                    </>
+                  )}
+                </small>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {friends.length === 0 && (
+        <button className="btn-quiet wide" onClick={onEditQuestions}>
+          <Icon name="swap" size={18} />
+          Savollarni yangilash
+        </button>
+      )}
       {err && <p className="error">{err}</p>}
     </div>
   );

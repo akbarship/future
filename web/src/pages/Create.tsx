@@ -1,37 +1,58 @@
-import { useMemo, useState } from "react";
-import { MAX_CUSTOM, POOL, QUICK_START, TOTAL_QUESTIONS, getPool, type CustomQuestion, type RocketQuestion } from "../../../shared/questions";
+import { useState } from "react";
+import { MAX_CUSTOM, TOTAL_QUESTIONS, deal, getPool, isCustom, swap, type CustomQuestion, type MahallaQuestion } from "../../../shared/questions";
+import { WISH_UNLOCK } from "../../../shared/mahalla";
+import { DEFAULT_SKIN } from "../../../shared/skins";
 import { checkCustomQuestion, LIMITS } from "../../../shared/moderation";
 import { api } from "../lib/api";
 import { haptic } from "../lib/tg";
-import { Opa } from "../components/Opa";
+import { Icon } from "../components/Icon";
 import { ShareActions } from "../components/ShareActions";
+import { SceneBlock } from "../scene/MahallaScene";
 
-type Step = "intro" | "pick" | "answer" | "done";
+type Step = "intro" | "answer" | "done";
 
-export function Create({ name, onDone }: { name: string; onDone: () => void }) {
+interface Props {
+  owner: { name: string; photo: string | null };
+  onDone: () => void;
+}
+
+export function Create({ owner, onDone }: Props) {
   const [step, setStep] = useState<Step>("intro");
-  const [picked, setPicked] = useState<string[]>([]);
-  const [custom, setCustom] = useState<CustomQuestion[]>([]);
-  const [editing, setEditing] = useState(false);
-  const [answers, setAnswers] = useState<number[]>([]);
+  const [slots, setSlots] = useState<MahallaQuestion[]>([]);
+  const [seen, setSeen] = useState<string[]>([]); // every pool id dealt so far, so a swap never repeats
+  const [answers, setAnswers] = useState<(number | undefined)[]>([]);
   const [cursor, setCursor] = useState(0);
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [link, setLink] = useState("");
+  const name = owner.name;
 
-  const questions: RocketQuestion[] = useMemo(() => [...picked.map((id) => ({ id })), ...custom], [picked, custom]);
-  const count = questions.length;
-
-  function startAnswer(ids: string[]) {
-    setPicked(ids);
+  function start() {
+    haptic.tap();
+    const ids = deal();
+    setSlots(ids.map((id) => ({ id })));
+    setSeen(ids);
     setAnswers([]);
     setCursor(0);
     setStep("answer");
   }
 
-  function toggle(id: string) {
+  function replaceSlot(q: MahallaQuestion) {
+    setSlots(slots.map((s, i) => (i === cursor ? q : s)));
+    setAnswers(answers.map((a, i) => (i === cursor ? undefined : a)));
+  }
+
+  const current = slots[cursor];
+  const currentGroup = current && !isCustom(current) ? getPool(current.id)!.group : "character";
+  const customCount = slots.filter(isCustom).length;
+
+  function swapQuestion() {
+    const id = swap(currentGroup, seen);
+    if (!id) return;
     haptic.tap();
-    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : count < TOTAL_QUESTIONS ? [...p, id] : p));
+    setSeen([...seen, id]);
+    replaceSlot({ id });
   }
 
   async function choose(i: number) {
@@ -39,11 +60,14 @@ export function Create({ name, onDone }: { name: string; onDone: () => void }) {
     const next = [...answers];
     next[cursor] = i;
     setAnswers(next);
-    if (cursor < count - 1) return setCursor(cursor + 1);
+    const open = slots.findIndex((_, k) => next[k] === undefined);
+    if (open !== -1) return setCursor(open > cursor ? open : cursor < slots.length - 1 ? cursor + 1 : open);
+    if (cursor < slots.length - 1) return setCursor(cursor + 1);
+
     setBusy(true);
     setErr(null);
     try {
-      const r = await api.createRocket(questions, next);
+      const r = await api.createMahalla(slots, next as number[]);
       setLink(r.link);
       haptic.ok();
       setStep("done");
@@ -57,89 +81,72 @@ export function Create({ name, onDone }: { name: string; onDone: () => void }) {
   if (step === "intro") {
     return (
       <div className="page">
-        <Opa>
-          Assalomu alaykum, {name}! Men Bashorat opa. 2027-yilingiz haqida 10 ta savolga javob bering. Keyin do'stlaringiz
-          taxmin qiladi: kim ko'proq topsa, raketangizda shuncha baland uchadi.
-        </Opa>
-        <button className="btn primary big" onClick={() => startAnswer(QUICK_START)}>
-          Tez boshlash
-        </button>
-        <button className="btn" onClick={() => setStep("pick")}>
-          Savollarni o'zim tanlayman
+        <SceneBlock owner={owner} houses={[]} skin={DEFAULT_SKIN} />
+        <h1>{name}, mahallangizni quring</h1>
+        <p>
+          O'zingiz haqingizda {TOTAL_QUESTIONS} ta savolga javob bering. Do'stlaringiz javobingizni topishga urinadi: kim ko'proq topsa, sizga
+          shuncha yaqin qo'shni bo'ladi.
+        </p>
+        <button className="btn btn-primary" onClick={start}>
+          Boshlash
         </button>
       </div>
     );
   }
 
-  if (step === "pick") {
-    return (
-      <div className="page">
-        <h2>
-          Savollar <span className="count">{count}/{TOTAL_QUESTIONS}</span>
-        </h2>
-        <div className="chips">
-          {POOL.map((p) => (
-            <button key={p.id} className={`chip${picked.includes(p.id) ? " on" : ""}`} onClick={() => toggle(p.id)}>
-              {p.q}
-            </button>
-          ))}
-        </div>
+  if (step === "answer" && current) {
+    const q = isCustom(current) ? current : getPool(current.id)!;
+    const canSwap = swap(currentGroup, seen) !== null;
 
-        <h3>Shaxsiy savollar ({custom.length}/{MAX_CUSTOM})</h3>
-        {custom.map((c, i) => (
-          <div key={i} className="custom-item">
-            <span>{c.q}</span>
-            <button className="x" onClick={() => setCustom(custom.filter((_, j) => j !== i))} aria-label="O'chirish">
-              ×
-            </button>
-          </div>
-        ))}
-        {editing ? (
+    if (editing) {
+      return (
+        <div className="page padded">
+          <Steps value={cursor} total={slots.length} />
+          <h2>O'z savolingiz</h2>
+          <p className="hint">Shu savol o'rniga chiqadi. Javob variantlarini ham o'zingiz yozasiz.</p>
           <CustomEditor
-            onSave={(q) => {
-              setCustom([...custom, q]);
+            onSave={(custom) => {
+              replaceSlot(custom);
               setEditing(false);
             }}
             onCancel={() => setEditing(false)}
           />
-        ) : (
-          custom.length < MAX_CUSTOM &&
-          count < TOTAL_QUESTIONS && (
-            <button className="btn ghost" onClick={() => setEditing(true)}>
-              + O'z savolimni qo'shaman
-            </button>
-          )
-        )}
-
-        <div className="sticky">
-          <button className="btn primary big" disabled={count !== TOTAL_QUESTIONS} onClick={() => startAnswer(picked)}>
-            {count === TOTAL_QUESTIONS ? "Javob berishga o'tish" : `Yana ${TOTAL_QUESTIONS - count} ta tanlang`}
-          </button>
         </div>
-      </div>
-    );
-  }
+      );
+    }
 
-  if (step === "answer") {
-    const rq = questions[cursor];
-    const q = "custom" in rq ? rq : getPool(rq.id)!;
     return (
-      <div className="page">
-        <Progress value={cursor} total={count} />
-        <p className="kicker">Sizning javobingiz</p>
+      <div className="page padded">
+        <Steps value={cursor} total={slots.length} />
         <h2 className="question">{q.q}</h2>
         <div className="options">
           {q.options.map((o, i) => (
-            <button key={i} className={`option${answers[cursor] === i ? " on" : ""}`} disabled={busy} onClick={() => choose(i)}>
+            <button key={`${cursor}-${i}`} className={`option${answers[cursor] === i ? " on" : ""}`} disabled={busy} onClick={() => choose(i)}>
               {o}
             </button>
           ))}
         </div>
-        {cursor > 0 && (
-          <button className="btn ghost" onClick={() => setCursor(cursor - 1)}>
-            Orqaga
-          </button>
-        )}
+        <div className="tools">
+          {cursor > 0 && (
+            <button className="btn-quiet" onClick={() => setCursor(cursor - 1)}>
+              <Icon name="back" size={18} />
+              Orqaga
+            </button>
+          )}
+          <span className="tools-gap" />
+          {canSwap && (
+            <button className="btn-quiet" disabled={busy} onClick={swapQuestion}>
+              <Icon name="swap" size={18} />
+              Boshqa savol
+            </button>
+          )}
+          {(isCustom(current) || customCount < MAX_CUSTOM) && (
+            <button className="btn-quiet" disabled={busy} onClick={() => setEditing(true)}>
+              <Icon name="pen" size={18} />
+              O'z savolim
+            </button>
+          )}
+        </div>
         {err && <p className="error">{err}</p>}
       </div>
     );
@@ -147,28 +154,36 @@ export function Create({ name, onDone }: { name: string; onDone: () => void }) {
 
   return (
     <div className="page">
-      <Opa>Raketangiz tayyor! Endi havolani do'stlaringizga yuboring. Kim sizni yaxshi biladi, ko'ramiz.</Opa>
+      <SceneBlock owner={owner} houses={[]} skin={DEFAULT_SKIN} />
+      <h1>Mahallangiz tayyor</h1>
+      <p>
+        Faqat qo'shnilar yetishmayapti. {WISH_UNLOCK} ta do'stingiz ko'chib kelsa, choyxona ochiladi va ular yozgan tilaklarni o'qiysiz.
+      </p>
       <ShareActions
         link={link}
-        shareText={`${name} 2027-yil haqida 10 ta savolga javob berdi. Meni qanchalik bilasan? 🚀`}
+        cta="Do'stlarni chaqirish"
+        shareText={`${name} o'zi haqida ${TOTAL_QUESTIONS} ta savolga javob berdi. Uni qanchalik bilasiz? Ko'p topsangiz, mahallasida yaqin qo'shni bo'lasiz.`}
         card={{
-          kicker: "Kelajagim 2027",
-          title: `Meni qanchalik bilasiz?`,
-          sub: "2027-yilim haqida 10 ta savol. Kim ko'p topsa, shuncha baland uchadi.",
-          footer: "Link stikerni bosing 👆",
+          title: `${name} mahallasida kim yashaydi?`,
+          sub: `${TOTAL_QUESTIONS} ta savol. Meni qancha yaxshi bilsangiz, shuncha yaqin qo'shni bo'lasiz.`,
+          footer: "Havola stikerini bosing",
+          scene: { owner: name, houses: [], skin: DEFAULT_SKIN },
         }}
       />
-      <button className="btn" onClick={onDone}>
-        Raketamga o'tish
+      <button className="btn btn-line" onClick={onDone}>
+        Mahallamga o'tish
       </button>
     </div>
   );
 }
 
-export function Progress({ value, total }: { value: number; total: number }) {
+/** Ten short segments: where you are in the questions. */
+export function Steps({ value, total }: { value: number; total: number }) {
   return (
-    <div className="progress">
-      <div style={{ width: `${(value / total) * 100}%` }} />
+    <div className="steps" role="progressbar" aria-valuemin={1} aria-valuemax={total} aria-valuenow={value + 1} aria-label={`${value + 1}-savol, jami ${total} ta`}>
+      {Array.from({ length: total }, (_, i) => (
+        <i key={i} className={i < value ? "done" : i === value ? "now" : undefined} />
+      ))}
       <span>
         {value + 1}/{total}
       </span>
@@ -189,39 +204,38 @@ function CustomEditor({ onSave, onCancel }: { onSave: (q: CustomQuestion) => voi
 
   return (
     <div className="editor">
-      <input
-        value={q}
-        maxLength={LIMITS.questionMax}
-        placeholder="Masalan: 2027 da qaysi konsertga boraman?"
-        onChange={(e) => setQ(e.target.value)}
-      />
+      <label>
+        <span>Savol</span>
+        <input value={q} maxLength={LIMITS.questionMax} placeholder="Masalan: eng yaxshi ko'rgan komandam?" onChange={(e) => setQ(e.target.value)} />
+      </label>
       {opts.map((o, i) => (
         <div key={i} className="opt-row">
           <input
             value={o}
             maxLength={LIMITS.optionMax}
+            aria-label={`${i + 1}-variant`}
             placeholder={`${i + 1}-variant`}
             onChange={(e) => setOpts(opts.map((x, j) => (j === i ? e.target.value : x)))}
           />
           {opts.length > LIMITS.optionsMin && (
-            <button className="x" onClick={() => setOpts(opts.filter((_, j) => j !== i))} aria-label="O'chirish">
-              ×
+            <button className="icon-btn" onClick={() => setOpts(opts.filter((_, j) => j !== i))} aria-label={`${i + 1}-variantni o'chirish`}>
+              <Icon name="cross" size={18} />
             </button>
           )}
         </div>
       ))}
       {opts.length < LIMITS.optionsMax && (
-        <button className="btn ghost" onClick={() => setOpts([...opts, ""])}>
-          + Variant
+        <button className="btn-quiet" onClick={() => setOpts([...opts, ""])}>
+          Yana variant qo'shish
         </button>
       )}
       {err && <p className="error">{err}</p>}
-      <div className="row">
-        <button className="btn" onClick={onCancel}>
-          Bekor
+      <div className="share-row">
+        <button className="btn btn-line" onClick={onCancel}>
+          Bekor qilish
         </button>
-        <button className="btn primary" onClick={save}>
-          Qo'shish
+        <button className="btn btn-primary" onClick={save}>
+          Saqlash
         </button>
       </div>
     </div>

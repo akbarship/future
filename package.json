@@ -1,13 +1,13 @@
 {
-  "name": "kelajagim",
+  "name": "mahallam",
   "private": true,
   "type": "module",
   "scripts": {
     "dev:web": "vite",
     "build": "vite build",
     "dev": "vite build && wrangler pages dev",
-    "db:migrate:local": "wrangler d1 migrations apply kelajagim --local",
-    "db:migrate:remote": "wrangler d1 migrations apply kelajagim --remote",
+    "db:migrate:local": "wrangler d1 migrations apply mahallam --local",
+    "db:migrate:remote": "wrangler d1 migrations apply mahallam --remote",
     "deploy": "vite build && wrangler pages deploy",
     "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsc --noEmit"

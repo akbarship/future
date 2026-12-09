@@ -1,5 +1,6 @@
 import type { Env } from "./app";
-import { PRICE_ALL, PRICE_ONE } from "./config";
+import { APP_NAME } from "../shared/brand";
+import { getSkin } from "../shared/skins";
 import { appLink, tg } from "./telegram";
 
 interface Message {
@@ -18,19 +19,28 @@ function isAdmin(env: Env, id?: number): boolean {
   return !!id && (env.ADMIN_IDS ?? "").split(",").map((s) => s.trim()).includes(String(id));
 }
 
-// payload shapes: "one:<attemptId>:<userId>" | "all:<rocketCode>:<userId>"
+// payload shape: "skin:<skinId>:<userId>"
 function parsePayload(p: string) {
   const [kind, target, user] = p.split(":");
-  if ((kind !== "one" && kind !== "all") || !target || !user) return null;
-  return { kind, target, user: Number(user) } as const;
+  const skin = kind === "skin" && target ? getSkin(target) : undefined;
+  if (!skin || skin.price === 0 || !user) return null;
+  return { skin, user: Number(user) } as const;
+}
+
+/** Sends a chat message and never throws: a failed Telegram call must not undo work already saved. */
+async function say(env: Env, params: Record<string, unknown>): Promise<void> {
+  try {
+    await tg(env.BOT_TOKEN, "sendMessage", params);
+  } catch (e) {
+    console.error("sendMessage", e);
+  }
 }
 
 export async function handleUpdate(env: Env, update: Update): Promise<void> {
   const pcq = update.pre_checkout_query;
   if (pcq) {
     const p = parsePayload(pcq.invoice_payload);
-    const expected = p?.kind === "all" ? PRICE_ALL : PRICE_ONE;
-    const ok = !!p && p.user === pcq.from.id && pcq.total_amount === expected;
+    const ok = !!p && p.user === pcq.from.id && pcq.total_amount === p.skin.price;
     await tg(env.BOT_TOKEN, "answerPreCheckoutQuery", {
       pre_checkout_query_id: pcq.id,
       ok,
@@ -50,14 +60,14 @@ export async function handleUpdate(env: Env, update: Update): Promise<void> {
   const text = msg.text?.trim() ?? "";
   if (text.startsWith("/start")) {
     const param = text.split(/\s+/)[1];
-    const isFriend = param?.startsWith("r_");
-    await tg(env.BOT_TOKEN, "sendMessage", {
+    const isFriend = param?.startsWith("m_");
+    await say(env, {
       chat_id: msg.chat.id,
       text: isFriend
-        ? "Do'stingiz 2027-yil haqida 10 ta savolga javob berdi. Siz uni qanchalik bilasiz? Qancha ko'p topsangiz, shuncha baland uchasiz 🚀"
-        : "Kelajagim 2027 🚀\n\n2027-yilingiz haqida 10 ta savolga javob bering. Do'stlaringiz taxmin qiladi: kim ko'proq topsa, raketangizda shuncha baland uchadi.",
+        ? "Do'stingiz o'zi haqida 10 ta savolga javob berdi. Uni qanchalik bilasiz? Qancha ko'p topsangiz, mahallasida shuncha yaqin qo'shni bo'lasiz."
+        : `${APP_NAME}\n\nO'zingiz haqingizda 10 ta savolga javob bering. Do'stlaringiz taxmin qiladi: kim ko'proq topsa, mahallangizda sizga shuncha yaqin yashaydi.`,
       reply_markup: {
-        inline_keyboard: [[{ text: isFriend ? "O'ynash" : "Raketamni yaratish", url: appLink(env.BOT_USERNAME, env.APP_SHORT_NAME, param) }]],
+        inline_keyboard: [[{ text: isFriend ? "O'ynash" : "Mahallamni qurish", url: appLink(env.BOT_USERNAME, env.APP_SHORT_NAME, param) }]],
       },
     });
     return;
@@ -70,27 +80,17 @@ async function onPaid(env: Env, msg: Message) {
   const sp = msg.successful_payment!;
   const p = parsePayload(sp.invoice_payload);
   if (!p) return;
-  const ins = await env.DB.prepare("INSERT OR IGNORE INTO payments (tg_id, target, stars, charge_id) VALUES (?, ?, ?, ?)")
-    .bind(p.user, `${p.kind}:${p.target}`, sp.total_amount, sp.telegram_payment_charge_id)
+  const ins = await env.DB.prepare("INSERT OR IGNORE INTO payments (tg_id, target, provider, amount, charge_id) VALUES (?, ?, 'stars', ?, ?)")
+    .bind(p.user, `skin:${p.skin.id}`, sp.total_amount, sp.telegram_payment_charge_id)
     .run();
-  if (!ins.meta.changes) return;
+  if (!ins.meta.changes) return; // Telegram repeated the update: already handled
 
-  if (p.kind === "all") {
-    await env.DB.prepare(
-      "UPDATE attempts SET revealed = 1 WHERE rocket_code = ? AND rocket_code IN (SELECT code FROM rockets WHERE owner_tg_id = ?)",
-    )
-      .bind(p.target, p.user)
-      .run();
-  } else {
-    await env.DB.prepare(
-      "UPDATE attempts SET revealed = 1 WHERE id = ? AND rocket_code IN (SELECT code FROM rockets WHERE owner_tg_id = ?)",
-    )
-      .bind(Number(p.target), p.user)
-      .run();
-  }
-  await tg(env.BOT_TOKEN, "sendMessage", {
+  await env.DB.prepare("INSERT OR IGNORE INTO skins_owned (tg_id, skin) VALUES (?, ?)").bind(p.user, p.skin.id).run();
+  await env.DB.prepare("UPDATE mahallas SET skin = ? WHERE owner_tg_id = ?").bind(p.skin.id, p.user).run();
+
+  await say(env, {
     chat_id: msg.chat.id,
-    text: "Tayyor ✨ Tilak muallifi ochildi.",
+    text: `Tayyor. Mahallangiz endi "${p.skin.label}" uslubida.`,
     reply_markup: { inline_keyboard: [[{ text: "Ko'rish", url: appLink(env.BOT_USERNAME, env.APP_SHORT_NAME, "me") }]] },
   });
 }
@@ -102,7 +102,7 @@ async function onPaid(env: Env, msg: Message) {
 // /stats
 async function onAdmin(env: Env, chatId: number, text: string) {
   const [cmd, ...args] = text.split(/\s+/);
-  const reply = (t: string) => tg(env.BOT_TOKEN, "sendMessage", { chat_id: chatId, text: t, link_preview_options: { is_disabled: true } });
+  const reply = (t: string) => say(env, { chat_id: chatId, text: t, link_preview_options: { is_disabled: true } });
 
   if (cmd === "/sponsor_add" && args.length >= 3) {
     const [channel, url, ...title] = args;
@@ -120,12 +120,12 @@ async function onAdmin(env: Env, chatId: number, text: string) {
     await reply(results.length ? results.map((s) => `${s.active ? "✅" : "⛔"} ${s.channel_id} ${s.title}`).join("\n") : "Homiy yo'q");
   } else if (cmd === "/stats") {
     const q = async (sql: string) => ((await env.DB.prepare(sql).first<{ n: number }>())?.n ?? 0);
-    const [users, rockets, attempts, stars] = await Promise.all([
+    const [users, mahallas, attempts, stars] = await Promise.all([
       q("SELECT COUNT(*) AS n FROM users"),
-      q("SELECT COUNT(*) AS n FROM rockets"),
+      q("SELECT COUNT(*) AS n FROM mahallas"),
       q("SELECT COUNT(*) AS n FROM attempts"),
-      q("SELECT COALESCE(SUM(stars), 0) AS n FROM payments"),
+      q("SELECT COALESCE(SUM(amount), 0) AS n FROM payments WHERE provider = 'stars'"),
     ]);
-    await reply(`Foydalanuvchi: ${users}\nRaketa: ${rockets}\nO'yin: ${attempts}\nStars: ${stars}`);
+    await reply(`Foydalanuvchi: ${users}\nMahalla: ${mahallas}\nO'yin: ${attempts}\nStars: ${stars}`);
   }
 }

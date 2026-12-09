@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { scoreAttempt, tierFor, verdict } from "../shared/score";
-import type { RocketQuestion } from "../shared/questions";
+import type { MahallaQuestion } from "../shared/questions";
 
 describe("scoreAttempt", () => {
   const answers = [0, 1, 2, 3, 0, 1, 2, 3, 0, 1];
@@ -11,13 +11,13 @@ describe("scoreAttempt", () => {
     expect(r.correct).toBe(7);
     expect(r.total).toBe(10);
     expect(r.score10).toBe(7);
-    expect(r.tier).toBe("space");
+    expect(r.tier).toBe("street");
   });
 
   it("treats missing guesses as wrong", () => {
     const r = scoreAttempt(answers, {});
     expect(r.correct).toBe(0);
-    expect(r.tier).toBe("ground");
+    expect(r.tier).toBe("far");
     expect(r.results[0].guess).toBe(-1);
   });
 
@@ -33,17 +33,19 @@ describe("scoreAttempt", () => {
 
 describe("tierFor", () => {
   it("uses inclusive lower bounds", () => {
-    expect(tierFor(3)).toBe("ground");
-    expect(tierFor(4)).toBe("clouds");
-    expect(tierFor(6)).toBe("clouds");
-    expect(tierFor(7)).toBe("space");
-    expect(tierFor(9)).toBe("planet");
-    expect(tierFor(10)).toBe("planet");
+    expect(tierFor(0)).toBe("far");
+    expect(tierFor(3)).toBe("far");
+    expect(tierFor(4)).toBe("mahalla");
+    expect(tierFor(6)).toBe("mahalla");
+    expect(tierFor(7)).toBe("street");
+    expect(tierFor(8)).toBe("street");
+    expect(tierFor(9)).toBe("nextdoor");
+    expect(tierFor(10)).toBe("nextdoor");
   });
 });
 
 describe("verdict", () => {
-  const questions: RocketQuestion[] = [{ id: "toy" }, { id: "city" }, { custom: true, q: "Konsert?", options: ["Ha", "Yo'q"] }];
+  const questions: MahallaQuestion[] = [{ id: "toy" }, { id: "food" }, { custom: true, q: "Konsert?", options: ["Ha", "Yo'q"] }];
   const answers = [0, 0, 1];
 
   it("is empty with no friends", () => {
@@ -60,7 +62,7 @@ describe("verdict", () => {
     expect(v).toHaveLength(2);
     expect(v[0].questionId).toBe("toy");
     expect(v[0].matches).toBe(false);
-    expect(v[0].topGuess).toBe("2030 gacha yo'q");
+    expect(v[0].topGuess).toBe("Allaqachon o'tgan");
     expect(v[0].topGuessPct).toBe(67);
     expect(v[1].matches).toBe(true);
   });

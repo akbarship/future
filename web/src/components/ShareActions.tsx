@@ -2,63 +2,85 @@ import { useState } from "react";
 import { api } from "../lib/api";
 import { drawCard, type CardSpec } from "../lib/shareCard";
 import { canShareStory, haptic, openShare, saveImage, shareStory } from "../lib/tg";
+import { Icon } from "./Icon";
 
 interface Props {
   card: CardSpec;
   link: string;
   shareText: string;
+  /** Label of the main button. */
+  cta?: string;
 }
 
-/** Story card (Telegram story or saved for Instagram) + Telegram share. */
-export function ShareActions({ card, link, shareText }: Props) {
-  const [busy, setBusy] = useState(false);
+/** Sends the link to Telegram chats, and makes the story picture for Telegram or Instagram. */
+export function ShareActions({ card, link, shareText, cta = "Telegramda yuborish" }: Props) {
+  const [busy, setBusy] = useState<"tg" | "ig" | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  async function cardUrl(): Promise<string> {
-    const png = await drawCard(card);
-    const { url } = await api.uploadCard(png);
-    return url;
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      haptic.ok();
+    } catch {
+      setCopied(false);
+    }
   }
 
-  async function run(kind: "tg-story" | "save") {
+  async function story(kind: "tg" | "ig") {
     haptic.tap();
-    setBusy(true);
+    setBusy(kind);
     setErr(null);
     try {
-      const url = await cardUrl();
-      if (kind === "tg-story" && canShareStory()) shareStory(url, shareText, link);
-      else saveImage(url, "kelajagim-2027.png");
+      const { url } = await api.uploadCard(await drawCard(card));
+      if (kind === "tg") {
+        shareStory(url, shareText, link);
+      } else {
+        await copyLink();
+        saveImage(url, "mahallam.png");
+        setSaved(true);
+      }
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(`Rasm tayyor bo'lmadi: ${(e as Error).message}. Qayta urinib ko'ring.`);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   return (
     <div className="share">
-      <button className="btn primary" disabled={busy} onClick={() => openShare(link, shareText)}>
-        Telegramda yuborish
+      <button className="btn btn-primary" disabled={!!busy} onClick={() => openShare(link, shareText)}>
+        <Icon name="send" />
+        {cta}
       </button>
-      <div className="row">
+      <div className="share-row">
+        <button className="btn btn-line" disabled={!!busy} onClick={() => story("ig")}>
+          <Icon name="image" />
+          {busy === "ig" ? "Tayyorlanmoqda…" : "Instagram story"}
+        </button>
         {canShareStory() && (
-          <button className="btn" disabled={busy} onClick={() => run("tg-story")}>
-            Telegram story
+          <button className="btn btn-line" disabled={!!busy} onClick={() => story("tg")}>
+            <Icon name="story" />
+            {busy === "tg" ? "Tayyorlanmoqda…" : "Telegram story"}
           </button>
         )}
-        <button className="btn" disabled={busy} onClick={() => run("save")}>
-          {busy ? "Tayyorlanmoqda…" : "Instagram story uchun rasm"}
-        </button>
       </div>
-      <p className="hint">Instagram'da rasmga "Link" stikeri qo'shing va havolani joylang.</p>
-      <button
-        className="link-copy"
-        onClick={() => {
-          navigator.clipboard?.writeText(link);
-          haptic.ok();
-        }}
-      >
-        {link} <b>Nusxa</b>
+
+      {saved && (
+        <ol className="steps-list">
+          <li>Instagram'da story oching va saqlangan rasmni tanlang.</li>
+          <li>"Havola" stikerini qo'shing. Havola nusxalangan, uni qo'ying.</li>
+        </ol>
+      )}
+
+      <button className="link-copy" onClick={copyLink}>
+        <span>{link.replace("https://", "")}</span>
+        <b>
+          <Icon name={copied ? "check" : "copy"} size={16} />
+          {copied ? "Nusxalandi" : "Nusxalash"}
+        </b>
       </button>
       {err && <p className="error">{err}</p>}
     </div>

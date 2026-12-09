@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { api, type Me, type RocketView } from "./lib/api";
+import { api, type Me, type MahallaView } from "./lib/api";
 import { startParam } from "./lib/tg";
+import { Loading } from "./components/Loading";
 import { Create } from "./pages/Create";
 import { Play } from "./pages/Play";
 import { Dashboard } from "./pages/Dashboard";
@@ -10,7 +11,7 @@ type Screen =
   | { kind: "error"; message: string }
   | { kind: "create" }
   | { kind: "dashboard" }
-  | { kind: "play"; view: RocketView };
+  | { kind: "play"; view: MahallaView };
 
 export function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -22,11 +23,11 @@ export function App() {
         const m = await api.me();
         setMe(m);
         const sp = startParam();
-        if (sp?.startsWith("r_")) {
-          const view = await api.rocket(sp.slice(2));
+        if (sp?.startsWith("m_")) {
+          const view = await api.mahalla(sp.slice(2));
           if (!view.isOwner) return setScreen({ kind: "play", view });
         }
-        setScreen(m.rocketCode ? { kind: "dashboard" } : { kind: "create" });
+        setScreen(m.mahallaCode ? { kind: "dashboard" } : { kind: "create" });
       } catch (e) {
         setScreen({ kind: "error", message: (e as Error).message });
       }
@@ -37,38 +38,34 @@ export function App() {
     setMe(await api.me());
   }
 
-  if (screen.kind === "loading" || !me) {
-    return screen.kind === "error" ? (
+  if (screen.kind === "error") {
+    return (
       <div className="page center">
         <p className="error">{screen.message}</p>
+        <button className="btn btn-line" onClick={() => location.reload()}>
+          Qayta urinish
+        </button>
       </div>
-    ) : (
-      <div className="page center launch">🚀</div>
     );
   }
+  if (screen.kind === "loading" || !me) return <Loading />;
 
-  const name = me.user.first_name;
+  const owner = { name: me.user.first_name, photo: me.user.photo_url ?? null };
 
   switch (screen.kind) {
     case "create":
-      return <Create name={name} onDone={() => refreshMe().then(() => setScreen({ kind: "dashboard" }))} />;
+      return <Create owner={owner} onDone={() => refreshMe().then(() => setScreen({ kind: "dashboard" }))} />;
     case "dashboard":
-      return <Dashboard name={name} />;
+      return <Dashboard owner={owner} onEditQuestions={() => setScreen({ kind: "create" })} />;
     case "play":
       return (
         <Play
           view={screen.view}
           me={me.user}
-          hasOwnRocket={!!me.rocketCode}
-          ownLink={me.rocketLink}
+          hasOwnMahalla={!!me.mahallaCode}
+          ownLink={me.mahallaLink}
           onCreateOwn={() => setScreen({ kind: "create" })}
         />
-      );
-    default:
-      return (
-        <div className="page center">
-          <p className="error">{screen.message}</p>
-        </div>
       );
   }
 }

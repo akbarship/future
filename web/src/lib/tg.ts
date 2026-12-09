@@ -1,5 +1,7 @@
 // Thin wrapper over window.Telegram.WebApp. Every call is safe outside Telegram (dev in a browser).
 
+import { APP_NAME } from "../../../shared/brand";
+
 interface WebApp {
   initData: string;
   initDataUnsafe: { start_param?: string; user?: { id: number; first_name: string } };
@@ -33,8 +35,8 @@ export function initTelegram() {
   if (!webApp) return;
   webApp.ready();
   webApp.expand();
-  webApp.setHeaderColor?.("#0B0820");
-  webApp.setBackgroundColor?.("#0B0820");
+  webApp.setHeaderColor?.("#0a0e29");
+  webApp.setBackgroundColor?.("#12163a");
 }
 
 /** start_param from Telegram, or ?startapp= in a dev browser. */
@@ -65,7 +67,7 @@ export function canShareStory(): boolean {
 }
 
 export function shareStory(mediaUrl: string, text: string, link: string) {
-  webApp?.shareToStory?.(mediaUrl, { text, widget_link: { url: link, name: "Kelajagim 2027" } });
+  webApp?.shareToStory?.(mediaUrl, { text, widget_link: { url: link, name: APP_NAME } });
 }
 
 /** Saves an image: Telegram's download dialog (Bot API 8.0+), else a browser download. */

@@ -1,0 +1,145 @@
+# Mahallam — project notes and handoff
+
+Telegram Mini App and bot for the Uzbek market. Formerly "Kelajagim 2027" (rocket + "Bashorat opa"); rebuilt on 2026-12-09 as **Mahallam**.
+Goal: go viral before New Year 2027 and make money (Telegram Stars now, aniqpay.uz later, paid sponsor channels).
+Repo: https://github.com/akbarship/future (branch `main`). Setup and admin commands: `README.md`.
+
+## Why the rebuild (decided with the user, 2026-12-09)
+
+- "Bashorat" (fortune-telling) is not acceptable in Islam. All fortune-telling wording, the 🔮 and the Bashorat opa mascot are gone. Never bring them back, including in the Instagram series.
+- A live competitor, "Archa" (@archa_ai), runs the same mechanic with a New Year tree. Keep its psychology (an empty thing friends fill, a near goal, a locked reward) but never its look: no tree, no Santa, no copied screens.
+- The brand is evergreen. Themes come as seasons on the same engine. The current season is winter / 2027 (`shared/brand.ts`).
+
+## Product
+
+- **Owner** answers 10 questions about themself. They are dealt at random: 7 "who I am" + 3 season questions from a pool of 62 (`shared/questions.ts`).
+  - Each question has a "Boshqa savol" swap button (same group, never repeats).
+  - An "O'z savolim" link replaces that slot with a custom question (max 3; existing moderation in `shared/moderation.ts`).
+  - No typing is required anywhere in onboarding.
+- The owner gets a link `t.me/<bot>/<short>?startapp=m_<code>`.
+- **Friend** opens the link, passes the sponsor gate (launch with no sponsors), guesses the owner's answers, writes a wish, sees a per-question reveal, then their house lands in the owner's mahalla.
+- **Score decides how close the friend lives** (`shared/score.ts`):
+  - 9–10 `nextdoor` "Devor-darmiyon qo'shni" (front row)
+  - 7–8 `street` "Ko'chadosh"
+  - 4–6 `mahalla` "Mahalladosh"
+  - 0–3 `far` "Narigi mahalladan" (far hill)
+- **Milestones** (`shared/mahalla.ts`): Choyxona at 3 neighbours, Novvoyxona at 7, Bozor at 15, Maydon at 30. Unbuilt ones show as dashed outlines with a counter.
+- **Wishes** are locked until the choyxona opens (3 neighbours), enforced by the server. Once open they show **with the author's name**.
+- **Money: skins, not author reveal.** The user removed the paid wish-author reveal. Instead the owner buys a mahalla skin for Stars (`shared/skins.ts`):
+  - Klassik is free; Samarqand, Buxoro, Xiva and Atlas cost 50⭐ each.
+  - Everyone who opens the mahalla sees the chosen skin.
+  - Flow: `POST /api/skin` applies a free or owned skin, else returns a `createInvoiceLink` link. The bot's `successful_payment` writes `payments`, `skins_owned`, sets `mahallas.skin`.
+  - `payments` has a `provider` column ('stars'), so aniqpay.uz can be added later without a schema change.
+- **Bot**: `/start` (deep link `m_`), push to the owner after each play ("Ali mahallangizga ko'chib keldi: 8/10, ko'chadosh." plus a choyxona hint), Stars `pre_checkout_query` / `successful_payment`, admin `/sponsor_add`, `/sponsor_off`, `/sponsors`, `/stats`.
+- **Story card**: 1080×1920 canvas. The mahalla scene is rendered with `renderToStaticMarkup` to an SVG image and painted under the text (no photos, so the canvas stays exportable). Uploaded to R2, served at `/api/card/:id`.
+
+## Visual direction (no "AI slop")
+
+- The whole scene is **hand-built SVG in code**, with no generated raster images.
+  - `web/src/scene/House.tsx`: parametric house (wall, roof type flat/gable/ayvon, door, windows, snow), seeded per neighbour so it is stable.
+  - `Milestone.tsx`: choyxona with so'ri, novvoyxona with tandir, bozor with arcade and awnings, maydon with basin and lamps.
+  - `MahallaScene.tsx`: night sky, horizon silhouette per skin, four rows with depth haze, the owner's hovli with a carved gate and lights, snowfall, "+N" overflow chips, empty plots.
+  - `palettes.ts`: the drawing side of each skin.
+- Palette: indigo night, Samarkand turquoise, clay ochre, pomegranate red, lamp amber, snow white.
+- No emoji as artwork. Icons come from `web/src/components/Icon.tsx` (one stroke set).
+- Fonts: Unbounded (display) and Manrope (body), loaded in `web/index.html`.
+- The `impeccable` skill was used only for its quality floor. Its formal new-work flow (PRODUCT.md, concept-seed, direction contract) was **not** run.
+
+## Architecture
+
+- `web/` Vite + React + TS Mini App.
+  - Pages: `Create.tsx`, `Play.tsx`, `Dashboard.tsx`. Shared components: `Icon`, `Loading`, `ShareActions`.
+  - Scene kit: `web/src/scene/`.
+  - `lib/tg.ts` wraps `window.Telegram.WebApp` and is safe outside Telegram.
+- `server/app.ts` is the Hono API under `/api`:
+  - routes: `/me`, `POST /mahalla`, `GET /mahalla/:code`, `POST /mahalla/:code/attempt`, `POST /mahalla/:code/report`, `GET /me/mahalla`, `POST /skin`, `POST /card`, `GET /gate`
+  - admin routes: `/admin/setup`, `/admin/stats`
+- Other server files:
+  - `server/bot.ts`: the webhook handler
+  - `server/auth.ts`: the initData HMAC check
+  - `server/telegram.ts`: plain-fetch Bot API client
+  - `server/mahallaInput.ts`: create-body validation
+- `functions/api/[[route]].ts`: the Pages Functions entry.
+- `shared/` (client and server): `brand.ts`, `questions.ts`, `score.ts`, `mahalla.ts`, `skins.ts`, `moderation.ts`.
+- D1 schema: `migrations/0001_init.sql`, edited in place because nothing is deployed yet. Tables: `users`, `mahallas`, `attempts`, `skins_owned`, `payments`, `sponsors`, `reports`.
+- Scoring is server-side only. The owner's answers never reach a friend before the friend submits. A friend sees other neighbours only as anonymous counts (`crowd`); names are shown only to the owner.
+- Two already-approved fixes are done:
+  - The `users` upsert runs only in `/me`, with `INSERT OR IGNORE` before inserts.
+  - Telegram send failures are swallowed (`say()` in `bot.ts`; push in `waitUntil` with `.catch`).
+
+## Status (2026-12-09, second session)
+
+Nothing is committed. Everything is uncommitted on `main`.
+
+**Done (items 1–8 of the approved plan):**
+- `web/src/styles.css` was rewritten for Mahallam. It is themed from the palette, respects `prefers-reduced-motion`, and the impeccable detector reports no findings.
+- `Loading` moved to `web/src/components/Loading.tsx`.
+- `react-dom/server` bundles for the browser as its own lazy chunk (`server.browser`, about 61 kB gzip), so the story card works.
+- Renames are done in `index.html`, `package.json` and `wrangler.toml`.
+  - `wrangler.toml` has a **zero placeholder** `database_id` (local dev only).
+  - `BOT_USERNAME = "mahallam_bot"` and `APP_SHORT_NAME = "app"` are **placeholders** until the new bot exists.
+- `npm run typecheck` is clean; `npm test` passes 28 of 28; `vite build` has no warnings.
+- Local run works. The local DB was reset and seeded with mahallas of 0, 2, 3, 12 (Samarqand skin) and 40 (one custom question) neighbours, owners 1000/1002/1003/1012/1040.
+- Screenshot pass at 390×844: one fix round and one confirm round are done. Polishing has stopped.
+  - The fix round restyled the disabled primary button, folded the dashboard lists (10 neighbours / 5 wishes, then "Hammasini ko'rish"), added "Qayta urinish" on the error screen, and set the skin price icon size.
+- `README.md` is rewritten for Mahallam.
+- The scripts are not in the repo: the seed script is `seed.mjs` (API with `x-dev-user`), and the screenshots come from `shoot.mjs` (a raw CDP driver for `/usr/bin/google-chrome`).
+
+## Left to do (in this order)
+
+1. **Commit**, only when the user asks.
+2. **Deploy** (new resources; leave the old `kelajagim` D1 alone):
+    1. **User:** BotFather `/newbot`, then `/newapp` (pick a short name, e.g. `app`). The user gives the bot username and short name only. Claude puts them in `wrangler.toml`.
+    2. **User:** `npx wrangler login` and Workers Paid.
+    3. **Claude:** `npx wrangler d1 create mahallam` (replace the zero `database_id` in `wrangler.toml`), `npx wrangler r2 bucket create mahallam-cards`, `npm run db:migrate:remote`, `npm run deploy` (project `mahallam`, branch `main`).
+    4. **User:** sets the secrets themselves; Claude never handles the token. Then Claude redeploys.
+       ```bash
+       npx wrangler pages secret put BOT_TOKEN
+       npx wrangler pages secret put WEBHOOK_SECRET
+       npx wrangler pages secret put ADMIN_IDS
+       ```
+    5. **User:** sets the Mini App URL in BotFather and opens `https://<pages-url>/api/admin/setup?key=<WEBHOOK_SECRET>` once.
+    6. Phone test: create a mahalla, a friend plays, the owner gets the push, the dashboard updates, buy a skin for Stars, Telegram story, save the image for Instagram. Launch with **no** sponsor channels.
+3. **The user proofreads** the Uzbek in the 62 questions, tier and milestone names, bot texts and UI texts. New UI strings from this session: "Hammasini ko'rish (N)" and "Qayta urinish".
+
+## Known limits / after launch (each plan-first)
+
+1. **Push queue.** Cloudflare Queues with a consumer Worker in `workers/push/`, ≤25 messages/sec, retry on 429.
+2. **Sponsor membership cache** before enabling sponsors.
+3. **`server/db.ts`** for all SQL.
+4. **Nightly D1 backup** (GitHub Action with `wrangler d1 export`).
+5. **R2 lifecycle:** delete `cards/` after 30 days.
+6. **Rate limit `POST /api/card`.**
+7. **Recalculate stored `score10`** when a custom question is hidden after reports.
+8. **aniqpay.uz** as a second payment provider for skins.
+9. **More seasons:** Ramadan / Hayit (around Feb 2027), Navruz.
+10. **Zoom and pan** for very large mahallas.
+11. **A named mascot** for the Instagram series. Candidate: a warm "mahalla oqsoqoli". It must have no fortune-telling.
+
+## Scale notes
+
+- On Workers Paid, 100k daily users is about 1M requests/day, roughly $10–20/month.
+- D1 caps at 10GB per database. Past that, move to Postgres through Hyperdrive and keep the Workers code.
+- Telegram allows about 30 messages/sec per bot, so the push queue is the first scaling fix.
+
+## Instagram series (after launch)
+
+- AI-generated only: the user cannot film people.
+- Pipeline:
+  - `uzbek-script-writer` for scripts
+  - Promptloom for images. It costs money: show the estimate and get a yes first.
+  - `media-use` for voice
+  - `hyperframes` / `montaj` for animation
+- Formats: short reels about "who knows you best" and mahalla stats (`/api/admin/stats`), carousels, story polls with a link sticker.
+- **No fortune-telling formats.** The old "Fol ochamiz" format is dropped.
+
+## Conventions and user preferences
+
+- Plan before coding; wait for approval. The items in "Left to do" are already approved.
+- Talk to the user in English. App UI and bot texts are Uzbek (Latin) and use **"siz"**, not "sen".
+- Question tone:
+  - friend-talk, short, a bit of self-irony
+  - at most one joke option per question
+  - no romance-about-friends, no guilt trips, no emoji spam
+- The user checks the final Uzbek wording.
+- Commit or push only when the user asks.

@@ -1,29 +1,33 @@
 import { useEffect, useState } from "react";
 import { LIMITS } from "../../../shared/moderation";
-import { api, ApiError, type AttemptResult, type RocketView, type Sponsor } from "../lib/api";
+import { WISH_UNLOCK } from "../../../shared/mahalla";
+import { api, ApiError, type AttemptResult, type Crowd, type MahallaView, type Sponsor } from "../lib/api";
 import { haptic, openUrl } from "../lib/tg";
-import { Opa } from "../components/Opa";
-import { RocketScene } from "../components/RocketScene";
+import { Loading } from "../components/Loading";
+import { Icon } from "../components/Icon";
 import { ShareActions } from "../components/ShareActions";
-import { Progress } from "./Create";
+import { SceneBlock, anonymousCrowd, type SceneHouse } from "../scene/MahallaScene";
+import { Steps } from "./Create";
 
 type Step = "loading" | "gate" | "intro" | "guess" | "wish" | "reveal" | "result";
 
 interface Props {
-  view: RocketView;
-  me: { first_name: string };
-  hasOwnRocket: boolean;
+  view: MahallaView;
+  me: { id: number; first_name: string; photo_url?: string };
+  hasOwnMahalla: boolean;
   ownLink: string | null;
   onCreateOwn: () => void;
 }
 
-export function Play({ view, me, hasOwnRocket, ownLink, onCreateOwn }: Props) {
+export function Play({ view, me, hasOwnMahalla, ownLink, onCreateOwn }: Props) {
   const [step, setStep] = useState<Step>(view.result ? "result" : "loading");
   const [sponsors, setSponsors] = useState<Sponsor[]>([]);
   const [cursor, setCursor] = useState(0);
   const [guesses, setGuesses] = useState<Record<number, number>>({});
   const [wish, setWish] = useState("");
   const [result, setResult] = useState<AttemptResult | null>(view.result);
+  const [crowd, setCrowd] = useState<Crowd>(view.crowd);
+  const [fresh, setFresh] = useState(false); // true right after playing: the house moves in with an animation
   const [revealIdx, setRevealIdx] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -37,6 +41,9 @@ export function Play({ view, me, hasOwnRocket, ownLink, onCreateOwn }: Props) {
       const g = await api.gate();
       setSponsors(g.sponsors);
       setStep((s) => (g.ok ? (s === "loading" || s === "gate" ? "intro" : s) : "gate"));
+    } catch (e) {
+      setErr((e as Error).message);
+      setStep("gate");
     } finally {
       setBusy(false);
     }
@@ -61,6 +68,8 @@ export function Play({ view, me, hasOwnRocket, ownLink, onCreateOwn }: Props) {
     try {
       const r = await api.attempt(view.code, guesses, wish);
       setResult(r);
+      setCrowd(r.crowd);
+      setFresh(true);
       setRevealIdx(0);
       setStep("reveal");
     } catch (e) {
@@ -79,19 +88,22 @@ export function Play({ view, me, hasOwnRocket, ownLink, onCreateOwn }: Props) {
     setReported([...reported, idx]);
   }
 
-  if (step === "loading") return <div className="page center">🚀</div>;
+  if (step === "loading") return <Loading />;
 
   if (step === "gate") {
     return (
-      <div className="page">
-        <Opa>Boshlashdan oldin homiy kanallarga obuna bo'ling. Ular o'yinni bepul qiladi.</Opa>
-        {sponsors.map((s) => (
-          <button key={s.url} className={`btn sponsor${s.joined ? " done" : ""}`} onClick={() => openUrl(s.url)}>
-            {s.joined ? "✅ " : ""}
-            {s.title}
-          </button>
-        ))}
-        <button className="btn primary big" disabled={busy} onClick={checkGate}>
+      <div className="page padded">
+        <h2>Avval homiy kanallarga obuna bo'ling</h2>
+        <p className="hint">O'yin shular hisobiga bepul. Obuna bo'lgach, "Tekshirish"ni bosing.</p>
+        <div className="rows">
+          {sponsors.map((s) => (
+            <button key={s.url} className={`row-item sponsor${s.joined ? " done" : ""}`} onClick={() => openUrl(s.url)}>
+              <span className="row-main">{s.title}</span>
+              <span className="row-end">{s.joined ? <Icon name="check" /> : "Obuna bo'lish"}</span>
+            </button>
+          ))}
+        </div>
+        <button className="btn btn-primary" disabled={busy} onClick={checkGate}>
           {busy ? "Tekshirilmoqda…" : "Tekshirish"}
         </button>
         {err && <p className="error">{err}</p>}
@@ -100,17 +112,17 @@ export function Play({ view, me, hasOwnRocket, ownLink, onCreateOwn }: Props) {
   }
 
   if (step === "intro") {
+    const anon = anonymousCrowd(view.code, crowd);
     return (
       <div className="page">
-        <div className="owner-head">
-          {view.owner.photo ? <img src={view.owner.photo} alt="" /> : <span>{owner.slice(0, 1)}</span>}
-          <h1>{owner}ning 2027-yili</h1>
-        </div>
-        <Opa>
-          {owner} 2027-yili haqida {qs.length} ta savolga javob berdi. Siz uni qanchalik bilasiz? Qancha ko'p topsangiz,
-          raketada shuncha baland uchasiz.
-        </Opa>
-        <button className="btn primary big" onClick={() => setStep("guess")}>
+        <SceneBlock owner={view.owner} houses={anon.houses} overflow={anon.overflow} count={anon.count} skin={view.skin} />
+        <h1>{owner} mahallasi</h1>
+        <p>
+          {owner} o'zi haqida {qs.length} ta savolga javob berdi. Uni qanchalik bilasiz? Qancha ko'p topsangiz, mahallasida shuncha yaqin qo'shni
+          bo'lasiz.
+        </p>
+        {anon.count > 0 && <p className="hint">Bu yerda allaqachon {anon.count} ta qo'shni yashaydi.</p>}
+        <button className="btn btn-primary" onClick={() => setStep("guess")}>
           Boshladik
         </button>
       </div>
@@ -120,31 +132,31 @@ export function Play({ view, me, hasOwnRocket, ownLink, onCreateOwn }: Props) {
   if (step === "guess") {
     const q = qs[cursor];
     return (
-      <div className="page">
-        <Progress value={cursor} total={qs.length} />
-        <p className="kicker">{owner} nima deb javob berdi?</p>
+      <div className="page padded">
+        <Steps value={cursor} total={qs.length} />
         <h2 className="question">{q.q}</h2>
+        <p className="hint">{owner} qaysi birini tanlagan?</p>
         <div className="options">
           {q.options.map((o, i) => (
-            <button key={i} className={`option${guesses[q.idx] === i ? " on" : ""}`} onClick={() => guess(i)}>
+            <button key={`${cursor}-${i}`} className={`option${guesses[q.idx] === i ? " on" : ""}`} onClick={() => guess(i)}>
               {o}
             </button>
           ))}
         </div>
-        <div className="row spread">
-          {cursor > 0 ? (
-            <button className="btn ghost" onClick={() => setCursor(cursor - 1)}>
+        <div className="tools">
+          {cursor > 0 && (
+            <button className="btn-quiet" onClick={() => setCursor(cursor - 1)}>
+              <Icon name="back" size={18} />
               Orqaga
             </button>
-          ) : (
-            <span />
           )}
+          <span className="tools-gap" />
           {q.id === null &&
             (reported.includes(q.idx) ? (
               <span className="hint">Shikoyat yuborildi</span>
             ) : (
-              <button className="btn ghost small" onClick={() => report(q.idx)}>
-                Shikoyat
+              <button className="btn-quiet" onClick={() => report(q.idx)}>
+                Shikoyat qilish
               </button>
             ))}
         </div>
@@ -154,17 +166,20 @@ export function Play({ view, me, hasOwnRocket, ownLink, onCreateOwn }: Props) {
 
   if (step === "wish") {
     return (
-      <div className="page">
-        <h2>{owner}ga 2027 uchun tilak</h2>
+      <div className="page padded">
+        <h2>{owner}ga tilak yozing</h2>
         <textarea
           value={wish}
           maxLength={LIMITS.wishMax}
           rows={4}
-          placeholder="Qisqa va samimiy. Masalan: 2027 da IELTS 8 bo'lsin, keyin meni ham Koreyaga olib ket"
+          aria-label="Tilak"
+          placeholder="Qisqa va samimiy. Masalan: 2027 da IELTS 8 bo'lsin, keyin meni ham Koreyaga olib keting"
           onChange={(e) => setWish(e.target.value)}
         />
-        <p className="hint">Ismingiz yashirin turadi. {owner} uni faqat Telegram Stars evaziga ocha oladi 👀</p>
-        <button className="btn primary big" disabled={busy || !wish.trim()} onClick={submit}>
+        <p className="hint">
+          Tilak ismingiz bilan ko'rinadi. {owner} uni mahallasiga {WISH_UNLOCK} ta qo'shni yig'ilib, choyxona ochilganda o'qiydi.
+        </p>
+        <button className="btn btn-primary" disabled={busy || !wish.trim()} onClick={submit}>
           {busy ? "Hisoblanmoqda…" : "Natijani ko'rish"}
         </button>
         {err && <p className="error">{err}</p>}
@@ -177,18 +192,21 @@ export function Play({ view, me, hasOwnRocket, ownLink, onCreateOwn }: Props) {
     const q = qs.find((x) => x.idx === r.idx)!;
     const last = revealIdx === result.results.length - 1;
     return (
-      <div className="page">
-        <Progress value={revealIdx} total={result.results.length} />
+      <div className="page padded">
+        <Steps value={revealIdx} total={result.results.length} />
         <h2 className="question">{q.q}</h2>
         <div className={`reveal ${r.correct ? "good" : "bad"}`} key={revealIdx}>
-          <div className="reveal-mark">{r.correct ? "✅ Topdingiz" : "❌ Topolmadingiz"}</div>
+          <p className="reveal-mark">
+            <Icon name={r.correct ? "check" : "cross"} />
+            {r.correct ? "Topdingiz" : "Topolmadingiz"}
+          </p>
           <p>
             {owner}ning javobi: <b>{q.options[r.answer]}</b>
           </p>
-          {!r.correct && r.guess >= 0 && <p className="hint">Siz: {q.options[r.guess]}</p>}
+          {!r.correct && r.guess >= 0 && <p className="hint">Siz tanlagan: {q.options[r.guess]}</p>}
         </div>
         <button
-          className="btn primary big"
+          className="btn btn-primary"
           onClick={() => {
             if (last) {
               haptic.ok();
@@ -199,42 +217,45 @@ export function Play({ view, me, hasOwnRocket, ownLink, onCreateOwn }: Props) {
             }
           }}
         >
-          {last ? "Qayerga uchdim?" : "Keyingi"}
+          {last ? "Qayerda yashayman?" : "Keyingi"}
         </button>
       </div>
     );
   }
 
   if (!result) return null;
+
+  // The viewer's own house first, then the other neighbours without names.
+  const others = { ...crowd, [result.tier]: Math.max(0, crowd[result.tier] - 1) };
+  const anon = anonymousCrowd(view.code, others);
+  const mine: SceneHouse = { seed: me.id, name: me.first_name, photo: me.photo_url ?? null, tier: result.tier, me: true };
+  const houses = [mine, ...anon.houses];
+
   return (
     <div className="page">
-      <p className="kicker">Natija</p>
-      <h1 className="score">
-        {result.score10}
-        <small>/10</small>
-      </h1>
-      <p className="tier">{result.tierLabel}</p>
-      <p className="hint">
-        {owner}ning raketasida {result.rank}-o'rindasiz
+      <SceneBlock owner={view.owner} houses={houses} overflow={anon.overflow} count={anon.count + 1} skin={view.skin} arriving={fresh} />
+      <h1>{result.tierLabel}</h1>
+      <p>
+        {owner}ni <b className="figure">{result.score10}/10</b> bildingiz. Uning mahallasida {result.rank}-o'rindasiz.
       </p>
-      <RocketScene ownerName={owner} friends={[{ name: me.first_name, photo: null, score10: result.score10, me: true }]} />
-      {hasOwnRocket && ownLink ? (
+      {hasOwnMahalla && ownLink ? (
         <ShareActions
           link={ownLink}
-          shareText={`Men ${owner}ni ${result.score10}/10 bildim 🚀 Siz meni qanchalik bilasiz?`}
+          cta="O'z mahallamga chaqirish"
+          shareText={`Men ${owner}ni ${result.score10}/10 bildim. Siz meni qanchalik bilasiz?`}
           card={{
-            kicker: "Kelajagim 2027",
-            title: `Men ${owner}ni bildim`,
+            title: `Men ${owner} mahallasida`,
             big: `${result.score10}/10`,
             sub: `${result.tierLabel}. Siz meni qanchalik bilasiz?`,
-            footer: "Link stikerni bosing 👆",
+            footer: "Havola stikerini bosing",
+            scene: { owner, houses, overflow: anon.overflow, count: anon.count + 1, skin: view.skin },
           }}
         />
       ) : (
         <>
-          <Opa>Endi navbat sizda. 2027-yilingiz haqida javob bering, do'stlaringiz sizni qanchalik bilishini ko'ring.</Opa>
-          <button className="btn primary big" onClick={onCreateOwn}>
-            O'z raketamni yarataman
+          <p className="hint">Endi navbat sizda: o'z mahallangizni quring va do'stlaringiz sizni qanchalik bilishini ko'ring.</p>
+          <button className="btn btn-primary" onClick={onCreateOwn}>
+            O'z mahallamni quraman
           </button>
         </>
       )}

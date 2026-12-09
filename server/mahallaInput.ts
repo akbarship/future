@@ -1,25 +1,25 @@
-import { getPool, isCustom, MAX_CUSTOM, TOTAL_QUESTIONS, type RocketQuestion } from "../shared/questions";
+import { getPool, isCustom, MAX_CUSTOM, TOTAL_QUESTIONS, type MahallaQuestion } from "../shared/questions";
 import { checkCustomQuestion } from "../shared/moderation";
 
-export interface RocketInput {
-  questions: RocketQuestion[];
+export interface MahallaInput {
+  questions: MahallaQuestion[];
   answers: number[];
 }
 
-/** Validates and normalizes a create-rocket body. Returns {value} or {error}. */
-export function parseRocketInput(body: unknown): { value: RocketInput } | { error: string } {
-  const b = body as Partial<RocketInput> | null;
+/** Validates and normalizes a create-mahalla body. Returns {value} or {error}. */
+export function parseMahallaInput(body: unknown): { value: MahallaInput } | { error: string } {
+  const b = body as Partial<MahallaInput> | null;
   if (!b || !Array.isArray(b.questions) || !Array.isArray(b.answers)) return { error: "Noto'g'ri so'rov" };
   if (b.questions.length !== TOTAL_QUESTIONS || b.answers.length !== TOTAL_QUESTIONS) {
     return { error: `${TOTAL_QUESTIONS} ta savol kerak` };
   }
 
-  const questions: RocketQuestion[] = [];
+  const questions: MahallaQuestion[] = [];
   const seen = new Set<string>();
   let customCount = 0;
 
   for (let i = 0; i < b.questions.length; i++) {
-    const rq = b.questions[i] as RocketQuestion;
+    const rq = b.questions[i] as MahallaQuestion;
     const answer = b.answers[i];
     let optionCount: number;
 

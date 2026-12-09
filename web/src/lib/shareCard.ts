@@ -1,15 +1,32 @@
-// 1080x1920 story card drawn on canvas. Same image goes to Telegram stories and Instagram stories.
+// 1080x1920 story card drawn on canvas. The same image goes to Telegram stories and Instagram stories.
+// The mahalla itself is the picture: the scene is rendered to SVG and painted under the text.
+
+import { createElement } from "react";
+import { APP_NAME } from "../../../shared/brand";
+import type { TierId } from "../../../shared/score";
+import { MahallaScene, SCENE_H, SCENE_W, type SceneHouse } from "../scene/MahallaScene";
+import { paletteFor } from "../scene/palettes";
+
+export interface CardScene {
+  owner: string; // name under the owner's house
+  houses: SceneHouse[];
+  count?: number;
+  overflow?: Partial<Record<TierId, number>>;
+  skin: string;
+}
 
 export interface CardSpec {
-  kicker: string; // small line on top
   title: string; // main headline, wraps
-  big?: string; // huge number like "8/10"
-  sub?: string; // line under big
-  footer: string; // call to action
+  big?: string; // large figure like "8/10"
+  sub?: string; // line under the headline
+  footer: string; // what to do next
+  scene: CardScene;
 }
 
 const W = 1080;
 const H = 1920;
+const SCENE_TOP = 420; // keeps the houses clear of the story UI at the top and bottom
+const SCALE = W / SCENE_W;
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
   const words = text.split(" ");
@@ -26,102 +43,91 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
   return lines;
 }
 
-function seeded(seed: number) {
-  return () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Rasmni tayyorlab bo'lmadi"));
+    img.src = src;
+  });
+}
+
+async function sceneImage(scene: CardScene): Promise<HTMLImageElement> {
+  // Loaded on demand: only people who share need the static renderer.
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const markup = renderToStaticMarkup(
+    createElement(MahallaScene, {
+      owner: { name: scene.owner, photo: null },
+      houses: scene.houses,
+      count: scene.count,
+      overflow: scene.overflow,
+      skin: scene.skin,
+      mode: "card",
+    }),
+  ).replace("<svg ", `<svg width="${W}" height="${Math.round(SCENE_H * SCALE)}" `);
+  return loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`);
 }
 
 export async function drawCard(spec: CardSpec): Promise<Blob> {
   await Promise.all([document.fonts.load("800 80px Unbounded"), document.fonts.load("700 40px Manrope")]).catch(() => {});
+  const pal = paletteFor(spec.scene.skin);
   const c = document.createElement("canvas");
   c.width = W;
   c.height = H;
   const ctx = c.getContext("2d")!;
 
-  // Sky
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, "#0B0820");
-  g.addColorStop(0.55, "#2A1460");
-  g.addColorStop(1, "#FF6B3D");
-  ctx.fillStyle = g;
+  // Sky above the scene, snow below it, so the picture runs edge to edge.
+  ctx.fillStyle = pal.sky[0];
   ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = pal.ground[3];
+  ctx.fillRect(0, SCENE_TOP + SCENE_H * SCALE - 4, W, H);
+  ctx.drawImage(await sceneImage(spec.scene), 0, SCENE_TOP, W, SCENE_H * SCALE);
 
-  // Stars
-  const rnd = seeded(2027);
-  for (let i = 0; i < 140; i++) {
-    ctx.globalAlpha = 0.3 + rnd() * 0.7;
-    ctx.fillStyle = "#FFF7E0";
-    ctx.beginPath();
-    ctx.arc(rnd() * W, rnd() * H * 0.7, rnd() * 3 + 0.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-
-  // Planet 2027
-  const pg = ctx.createRadialGradient(820, 300, 20, 820, 300, 190);
-  pg.addColorStop(0, "#FFE27A");
-  pg.addColorStop(1, "#FFB627");
-  ctx.fillStyle = pg;
-  ctx.beginPath();
-  ctx.arc(820, 300, 170, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#2A1460";
-  ctx.font = "800 64px Unbounded";
-  ctx.textAlign = "center";
-  ctx.fillText("2027", 820, 322);
-
-  // Rocket
-  ctx.font = "260px serif";
-  ctx.save();
-  ctx.translate(250, 520);
-  ctx.fillText("🚀", 0, 0);
-  ctx.restore();
+  const x = 84;
+  let y = 300;
 
   ctx.textAlign = "left";
-  const x = 90;
-  let y = 800;
+  ctx.fillStyle = pal.light;
+  ctx.font = "800 34px Unbounded";
+  ctx.fillText(APP_NAME, x, y - 86);
 
-  ctx.fillStyle = "#FFD23F";
-  ctx.font = "700 44px Manrope";
-  ctx.fillText(spec.kicker.toUpperCase(), x, y);
-  y += 100;
-
-  ctx.fillStyle = "#FFFFFF";
-  ctx.font = "800 88px Unbounded";
+  ctx.fillStyle = pal.snow;
+  ctx.font = "800 68px Unbounded";
   for (const line of wrap(ctx, spec.title, W - 2 * x)) {
     ctx.fillText(line, x, y);
-    y += 108;
+    y += 86;
   }
 
   if (spec.big) {
-    y += 70;
-    ctx.font = "800 260px Unbounded";
-    ctx.fillStyle = "#FFD23F";
-    ctx.fillText(spec.big, x - 10, y + 180);
-    y += 260;
+    ctx.font = "800 150px Unbounded";
+    ctx.fillStyle = pal.light;
+    ctx.fillText(spec.big, x - 6, y + 112);
+    y += 170;
   }
   if (spec.sub) {
-    y += 30;
-    ctx.font = "700 52px Manrope";
-    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "700 40px Manrope";
+    ctx.fillStyle = pal.snow;
     for (const line of wrap(ctx, spec.sub, W - 2 * x)) {
-      ctx.fillText(line, x, y);
-      y += 66;
+      ctx.fillText(line, x, y + 10);
+      y += 54;
     }
   }
 
-  // Footer pill
-  const fy = H - 260;
-  ctx.fillStyle = "rgba(11,8,32,0.85)";
-  ctx.beginPath();
-  ctx.roundRect(x, fy, W - 2 * x, 150, 75);
-  ctx.fill();
-  ctx.fillStyle = "#FFFFFF";
-  ctx.font = "700 46px Manrope";
+  // Owner's name under their house.
   ctx.textAlign = "center";
-  ctx.fillText(spec.footer, W / 2, fy + 92);
+  ctx.fillStyle = pal.snow;
+  ctx.font = "800 32px Unbounded";
+  ctx.fillText(spec.scene.owner.trim().split(/\s+/)[0].slice(0, 14), W / 2, SCENE_TOP + 454 * SCALE);
+
+  // What to do next.
+  const fy = H - 196;
+  ctx.fillStyle = pal.sky[0];
+  ctx.beginPath();
+  ctx.roundRect(x, fy, W - 2 * x, 112, 28);
+  ctx.fill();
+  ctx.fillStyle = pal.snow;
+  ctx.font = "700 40px Manrope";
+  ctx.fillText(spec.footer, W / 2, fy + 70);
 
   return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("canvas"))), "image/png"));
 }
