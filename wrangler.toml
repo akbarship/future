@@ -1,0 +1,25 @@
+name = "kelajagim"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "dist"
+
+[vars]
+BOT_USERNAME = "Kelajagim2027bot"
+APP_SHORT_NAME = "app"
+
+# Create with: npx wrangler d1 create kelajagim  (then paste database_id here)
+[[d1_databases]]
+binding = "DB"
+database_name = "kelajagim"
+database_id = "REPLACE_WITH_D1_ID"
+migrations_dir = "migrations"
+
+# Create with: npx wrangler r2 bucket create kelajagim-cards
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "kelajagim-cards"
+
+# Secrets (set in Cloudflare, never in this file):
+#   npx wrangler pages secret put BOT_TOKEN
+#   npx wrangler pages secret put WEBHOOK_SECRET
+#   npx wrangler pages secret put ADMIN_IDS
+# Local dev uses .dev.vars instead.
