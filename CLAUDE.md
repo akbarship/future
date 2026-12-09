@@ -67,49 +67,45 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
   - The `users` upsert runs only in `/me`, with `INSERT OR IGNORE` before inserts.
   - Telegram send failures are swallowed (`say()` in `bot.ts`; push in `waitUntil` with `.catch`).
 
-## Status (2026-12-09, second session)
+## Status (end of 2026-12-09)
 
-Nothing is committed. Everything is uncommitted on `main`.
+**Live:** https://mahallam.pages.dev. Bot `@mmahallam_bot`, Mini App short name `mahallam`.
+- Cloudflare resources: Pages project `mahallam`, D1 `mahallam` (`ad7dd1b2-…`), R2 `mahallam-cards`.
+- Secrets `BOT_TOKEN`, `WEBHOOK_SECRET` and `ADMIN_IDS` are set by the user.
+- The old `kelajagim` D1 and Pages project are untouched; leave them alone.
 
-**Done (items 1–8 of the approved plan):**
-- `web/src/styles.css` was rewritten for Mahallam. It is themed from the palette, respects `prefers-reduced-motion`, and the impeccable detector reports no findings.
-- `Loading` moved to `web/src/components/Loading.tsx`.
-- `react-dom/server` bundles for the browser as its own lazy chunk (`server.browser`, about 61 kB gzip), so the story card works.
-- Renames are done in `index.html`, `package.json` and `wrangler.toml`.
-  - `wrangler.toml` has a **zero placeholder** `database_id` (local dev only).
-  - `BOT_USERNAME = "mahallam_bot"` and `APP_SHORT_NAME = "app"` are **placeholders** until the new bot exists.
-- `npm run typecheck` is clean; `npm test` passes 28 of 28; `vite build` has no warnings.
-- Local run works. The local DB was reset and seeded with mahallas of 0, 2, 3, 12 (Samarqand skin) and 40 (one custom question) neighbours, owners 1000/1002/1003/1012/1040.
-- Screenshot pass at 390×844: one fix round and one confirm round are done. Polishing has stopped.
-  - The fix round restyled the disabled primary button, folded the dashboard lists (10 neighbours / 5 wishes, then "Hammasini ko'rish"), added "Qayta urinish" on the error screen, and set the skin price icon size.
-- `README.md` is rewritten for Mahallam.
-- The scripts are not in the repo: the seed script is `seed.mjs` (API with `x-dev-user`), and the screenshots come from `shoot.mjs` (a raw CDP driver for `/usr/bin/google-chrome`).
+**Code on `main` (pushed):**
+- `7b79f75` is the Mahallam rebuild.
+- `eac1f28` is the wrangler config.
+- `e25696c` is dashboard v2.
 
-**Dashboard v2 (2026-12-09, approved plan, not yet deployed):**
+**Dashboard v2:**
 - The owner dashboard is a full-screen scene with a draggable bottom sheet (`web/src/components/Sheet.tsx`). It handles touch, mouse, a pull-down from the top, the Telegram BackButton and Escape.
 - The peek shows the title, the milestone, "Do'stlarni chaqirish" and 4 tiles: Story, Qo'shnilar, Tilaklar, Ko'rinish.
 - The open sheet has 3 tabs: Qo'shnilar (with fikr), Tilaklar and Ulashish.
-- **Skin preview:** the Ko'rinish tile opens a skin bar, and the scene shows the picked skin live before the owner applies it or pays.
-- `initTelegram` calls `disableVerticalSwipes` (7.7+), so the sheet drag does not close the app.
-- `wrangler.toml` now holds the real D1 id and bot (`mmahallam_bot` / `mahallam`). Deployed at https://mahallam.pages.dev.
-- New strings to proofread: "Ko'rinish", "Ulashish", "Qo'yish", "Bepul", "Sizda", "ga olish", "Mahallangizni ochgan hamma shunday ko'radi."
+- **Skin preview:** Ko'rinish shows the picked skin live on the scene before the owner applies or pays.
+- `initTelegram` calls `disableVerticalSwipes` (7.7+).
+
+**Checks:** typecheck is clean, 28 tests pass, the build has no warnings, and the impeccable detector reports nothing.
+
+**Scene capacity:** 22 neighbour houses are drawn (`ROW_CAPACITY` 4/5/6/7); the rest show as "+N" chips per row. The number of neighbours stored is unlimited.
+
+**Local dev:** `node scripts/seed-local.mjs` seeds owners 1000/1002/1003/1012/1040 with 0/2/3/12/40 neighbours. See `README.md` for the rest.
+
+**Migrations are append-only now:** `0001_init.sql` is applied remotely. Never edit it; add `0002_…`.
 
 ## Left to do (in this order)
 
-1. **Commit**, only when the user asks.
-2. **Deploy** (new resources; leave the old `kelajagim` D1 alone):
-    1. **User:** BotFather `/newbot`, then `/newapp` (pick a short name, e.g. `app`). The user gives the bot username and short name only. Claude puts them in `wrangler.toml`.
-    2. **User:** `npx wrangler login` and Workers Paid.
-    3. **Claude:** `npx wrangler d1 create mahallam` (replace the zero `database_id` in `wrangler.toml`), `npx wrangler r2 bucket create mahallam-cards`, `npm run db:migrate:remote`, `npm run deploy` (project `mahallam`, branch `main`).
-    4. **User:** sets the secrets themselves; Claude never handles the token. Then Claude redeploys.
-       ```bash
-       npx wrangler pages secret put BOT_TOKEN
-       npx wrangler pages secret put WEBHOOK_SECRET
-       npx wrangler pages secret put ADMIN_IDS
-       ```
-    5. **User:** sets the Mini App URL in BotFather and opens `https://<pages-url>/api/admin/setup?key=<WEBHOOK_SECRET>` once.
-    6. Phone test: create a mahalla, a friend plays, the owner gets the push, the dashboard updates, buy a skin for Stars, Telegram story, save the image for Instagram. Launch with **no** sponsor channels.
-3. **The user proofreads** the Uzbek in the 62 questions, tier and milestone names, bot texts and UI texts. New UI strings from this session: "Hammasini ko'rish (N)" and "Qayta urinish".
+1. **Admin panel.** The brief is `docs/handoff-admin-panel.md`. Plan it first, then wait for approval.
+2. **Launch checks:**
+   1. Phone test with a second Telegram account:
+      - create a mahalla, the friend plays, the owner gets the push, the dashboard updates;
+      - the sheet drag does not close the app, and the BackButton works;
+      - skin preview, then buy with real Stars;
+      - Telegram story, and saving the Instagram image.
+   2. **The user proofreads** the Uzbek: the 62 questions, tier and milestone names, bot texts and UI texts. This includes the dashboard v2 strings "Ko'rinish", "Ulashish", "Qo'yish", "Bepul", "Sizda", "ga olish" and "Mahallangizni ochgan hamma shunday ko'radi."
+   3. Confirm the Cloudflare account is on **Workers Paid**. The free plan caps at 100k requests a day.
+3. Launch with **no** sponsor channels.
 
 ## Known limits / after launch (each plan-first)
 
