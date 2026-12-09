@@ -45,6 +45,22 @@ export function scoreAttempt(answers: number[], guesses: Record<number, number>,
   return { correct, total, score10, tier: tierFor(score10), results };
 }
 
+export interface Rescored {
+  id: number;
+  correct: number;
+  total: number;
+  score10: number;
+  tier: TierId;
+}
+
+/** Recomputes stored scores for a mahalla's attempts after its hidden slots change. */
+export function rescore(answers: number[], attempts: { id: number; guesses: Record<number, number> }[], hidden: number[]): Rescored[] {
+  return attempts.map((a) => {
+    const { correct, total, score10, tier } = scoreAttempt(answers, a.guesses, hidden);
+    return { id: a.id, correct, total, score10, tier };
+  });
+}
+
 export function tierFor(score10: number): TierId {
   return (TIERS.find((t) => score10 >= t.min) ?? TIERS[TIERS.length - 1]).id;
 }

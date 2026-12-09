@@ -36,6 +36,7 @@ export interface Me {
   user: { id: number; first_name: string; photo_url?: string };
   mahallaCode: string | null;
   mahallaLink: string | null;
+  isAdmin: boolean;
 }
 
 export interface Sponsor {
@@ -90,7 +91,124 @@ export interface Dashboard {
   skins: OwnedSkin[];
 }
 
+// ---------- Admin ----------
+
+export interface Period {
+  total: number;
+  today: number;
+  week: number;
+}
+
+export interface AdminOverview {
+  users: Period;
+  mahallas: Period;
+  plays: Period;
+  stars: Period;
+  funnel: { id: "users" | "created" | "neighbour" | "choyxona" | "bought"; n: number }[];
+  skins: { id: string; label: string; n: number; stars: number }[];
+  questions: { id: string; q: string; answered: number; options: { o: string; pct: number }[] }[];
+}
+
+export interface Page<T> {
+  items: T[];
+  more: boolean;
+}
+
+export interface AdminUserRef {
+  id: number;
+  name: string;
+  username: string | null;
+}
+
+export interface AdminMahallaRow {
+  code: string;
+  skin: string;
+  createdAt: number;
+  neighbours: number;
+  owner: AdminUserRef & { banned: boolean };
+}
+
+export interface AdminMahalla {
+  code: string;
+  skin: string;
+  createdAt: number;
+  owner: AdminUserRef & { banned: boolean };
+  questions: { idx: number; custom: boolean; q: string; answer: string; hidden: boolean; reports: number }[];
+  neighbours: { id: number; user: AdminUserRef; score10: number; tier: TierId; wish: string; wishHidden: boolean; createdAt: number }[];
+}
+
+export interface AdminReport {
+  code: string;
+  idx: number;
+  reports: number;
+  lastAt: number;
+  owner: string;
+  q: string;
+  options: string[];
+  hidden: boolean;
+}
+
+export interface AdminUserRow extends AdminUserRef {
+  banned: boolean;
+  createdAt: number;
+  mahallaCode: string | null;
+}
+
+export interface AdminPayment {
+  id: number;
+  user: AdminUserRef;
+  skin: string;
+  skinLabel: string;
+  provider: string;
+  amount: number;
+  createdAt: number;
+  refundedAt: number | null;
+}
+
+export interface AdminUser extends AdminUserRef {
+  banned: boolean;
+  isAdmin: boolean;
+  createdAt: number;
+  mahalla: { code: string; skin: string; createdAt: number; neighbours: number } | null;
+  plays: { id: number; code: string; owner: string; score10: number; tier: TierId; wish: string; wishHidden: boolean; createdAt: number }[];
+  payments: AdminPayment[];
+  skins: string[];
+}
+
+export interface AdminSponsor {
+  channel_id: string;
+  title: string;
+  url: string;
+  active: number;
+}
+
+const qs = (params: Record<string, string | number | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+};
+
+const adminApi = {
+  overview: () => call<AdminOverview>("GET", "/admin/overview"),
+  mahallas: (q: string, offset = 0) => call<Page<AdminMahallaRow>>("GET", `/admin/mahallas${qs({ q, offset })}`),
+  mahalla: (code: string) => call<AdminMahalla>("GET", `/admin/mahallas/${encodeURIComponent(code)}`),
+  setQuestionHidden: (code: string, idx: number, hidden: boolean) =>
+    call<{ ok: true }>("POST", `/admin/mahallas/${encodeURIComponent(code)}/questions/${idx}`, { hidden }),
+  setWishHidden: (attemptId: number, hidden: boolean) => call<{ ok: true }>("POST", `/admin/attempts/${attemptId}/wish`, { hidden }),
+  reports: () => call<{ items: AdminReport[] }>("GET", "/admin/reports"),
+  users: (q: string, offset = 0) => call<Page<AdminUserRow>>("GET", `/admin/users${qs({ q, offset })}`),
+  user: (id: number) => call<AdminUser>("GET", `/admin/users/${id}`),
+  setBanned: (id: number, banned: boolean) => call<{ ok: true }>("POST", `/admin/users/${id}/ban`, { banned }),
+  payments: (offset = 0) => call<Page<AdminPayment>>("GET", `/admin/payments${qs({ offset })}`),
+  refund: (id: number) => call<{ ok: true }>("POST", `/admin/payments/${id}/refund`, {}),
+  sponsors: () => call<{ items: AdminSponsor[] }>("GET", "/admin/sponsors"),
+  addSponsor: (channel_id: string, url: string, title: string) => call<{ ok: true }>("POST", "/admin/sponsors", { channel_id, url, title }),
+  setSponsorActive: (channel_id: string, active: boolean) => call<{ ok: true }>("POST", "/admin/sponsors/active", { channel_id, active }),
+};
+
 export const api = {
+  admin: adminApi,
   me: () => call<Me>("GET", "/me"),
   createMahalla: (questions: MahallaQuestion[], answers: number[]) =>
     call<{ code: string; link: string }>("POST", "/mahalla", { questions, answers }),

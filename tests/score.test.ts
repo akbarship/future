@@ -1,5 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { scoreAttempt, tierFor, verdict } from "../shared/score";
+import { rescore, scoreAttempt, tierFor, verdict } from "../shared/score";
+
+describe("rescore", () => {
+  const answers = [0, 1, 2, 3, 0, 1, 2, 3, 0, 1];
+  // Right on slots 0..7, wrong on 8 and 9.
+  const guesses = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 0, 5: 1, 6: 2, 7: 3, 8: 3, 9: 3 };
+
+  it("drops hidden slots from the total and moves the tier", () => {
+    const [before] = rescore(answers, [{ id: 7, guesses }], []);
+    expect(before).toEqual({ id: 7, correct: 8, total: 10, score10: 8, tier: "street" });
+    const [after] = rescore(answers, [{ id: 7, guesses }], [8, 9]);
+    expect(after).toEqual({ id: 7, correct: 8, total: 8, score10: 10, tier: "nextdoor" });
+  });
+
+  it("restores the original score when a slot is unhidden", () => {
+    const [hidden] = rescore(answers, [{ id: 1, guesses }], [9]);
+    const [shown] = rescore(answers, [{ id: 1, guesses }], []);
+    expect(hidden.total).toBe(9);
+    expect(shown.total).toBe(10);
+    expect(shown.score10).toBe(8);
+  });
+
+  it("returns nothing for no attempts", () => {
+    expect(rescore(answers, [], [3])).toEqual([]);
+  });
+});
 import type { MahallaQuestion } from "../shared/questions";
 
 describe("scoreAttempt", () => {

@@ -18,6 +18,7 @@ interface WebApp {
   downloadFile?(params: { url: string; file_name: string }, cb?: (accepted: boolean) => void): void;
   isVersionAtLeast?(v: string): boolean;
   disableVerticalSwipes?(): void;
+  showConfirm?(message: string, cb: (ok: boolean) => void): void;
   BackButton?: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   HapticFeedback?: {
     impactOccurred(style: "light" | "medium" | "heavy" | "rigid" | "soft"): void;
@@ -103,6 +104,14 @@ export function saveImage(url: string, fileName: string) {
   a.download = fileName;
   a.target = "_blank";
   a.click();
+}
+
+/** Asks yes/no before a destructive action: Telegram's dialog (Bot API 6.2+), else the browser's. */
+export function confirmAction(message: string): Promise<boolean> {
+  if (webApp?.showConfirm && webApp.isVersionAtLeast?.("6.2")) {
+    return new Promise((resolve) => webApp!.showConfirm!(message, resolve));
+  }
+  return Promise.resolve(window.confirm(message));
 }
 
 export function payInvoice(link: string): Promise<boolean> {

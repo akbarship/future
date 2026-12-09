@@ -3,8 +3,11 @@ import { validateInitData, type TgUser } from "./auth";
 import { appLink, isMember, tg } from "./telegram";
 import { parseMahallaInput } from "./mahallaInput";
 import { handleUpdate } from "./bot";
+import { admin } from "./admin";
+import { BANNED_ERROR, isAdmin, isBanned } from "./access";
+import { questionStats, setQuestionHidden } from "./db";
 import { APP_NAME } from "../shared/brand";
-import { isCustom, POOL, resolve, type MahallaQuestion } from "../shared/questions";
+import { isCustom, resolve, type MahallaQuestion } from "../shared/questions";
 import { scoreAttempt, tierLabel, verdict, TIERS, type TierId } from "../shared/score";
 import { milestoneState, wishesLocked, WISH_UNLOCK } from "../shared/mahalla";
 import { DEFAULT_SKIN, getSkin, SKINS } from "../shared/skins";
@@ -21,7 +24,7 @@ export interface Env {
   DEV_AUTH?: string; // "1" only in local dev: trusts the x-dev-user header
 }
 
-type Ctx = { Bindings: Env; Variables: { user: TgUser } };
+export type Ctx = { Bindings: Env; Variables: { user: TgUser } };
 
 const REPORTS_TO_HIDE = 3;
 const CARD_MAX_BYTES = 2 * 1024 * 1024;
@@ -44,6 +47,7 @@ interface AttemptRow {
   score10: number;
   tier: TierId;
   wish: string;
+  wish_hidden: number;
   created_at: number;
   first_name: string;
   username: string | null;
@@ -163,31 +167,7 @@ app.get("/admin/setup", async (c) => {
 // Owner-answer distribution per pool question. Data source for the "Statistika" reels.
 app.get("/admin/stats", async (c) => {
   if (c.req.query("key") !== c.env.WEBHOOK_SECRET) return c.text("forbidden", 403);
-  const { results } = await c.env.DB.prepare("SELECT questions, answers FROM mahallas").all<{ questions: string; answers: string }>();
-  const counts: Record<string, number[]> = Object.fromEntries(POOL.map((p) => [p.id, new Array(p.options.length).fill(0)]));
-  for (const r of results) {
-    const qs = JSON.parse(r.questions) as MahallaQuestion[];
-    const as = JSON.parse(r.answers) as number[];
-    qs.forEach((q, i) => {
-      if (!isCustom(q) && counts[q.id]) counts[q.id][as[i]]++;
-    });
-  }
-  const users = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{ n: number }>();
-  const attempts = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM attempts").first<{ n: number }>();
-  return c.json({
-    users: users?.n ?? 0,
-    mahallas: results.length,
-    attempts: attempts?.n ?? 0,
-    questions: POOL.map((p) => {
-      const n = counts[p.id].reduce((a, b) => a + b, 0);
-      return {
-        id: p.id,
-        q: p.q,
-        answered: n,
-        options: p.options.map((o, i) => ({ o, pct: n ? Math.round((counts[p.id][i] / n) * 100) : 0 })),
-      };
-    }),
-  });
+  return c.json(await questionStats(c.env.DB));
 });
 
 // ---------- Authenticated (Telegram initData) ----------
@@ -206,6 +186,9 @@ app.use("*", async (c, next) => {
   await next();
 });
 
+// Admin panel API: its own guard checks ADMIN_IDS on top of the auth above.
+app.route("/admin", admin);
+
 app.get("/me", async (c) => {
   const user = c.get("user");
   await upsertUser(c.env.DB, user);
@@ -214,12 +197,14 @@ app.get("/me", async (c) => {
     user,
     mahallaCode: row?.code ?? null,
     mahallaLink: row ? mahallaLink(c.env, row.code) : null,
+    isAdmin: isAdmin(c.env, user.id),
   });
 });
 
 // Creates the owner's mahalla, or replaces its questions while nobody has moved in yet.
 app.post("/mahalla", async (c) => {
   const user = c.get("user");
+  if (await isBanned(c.env.DB, user.id)) return c.json({ error: BANNED_ERROR }, 403);
   const parsed = parseMahallaInput(await c.req.json().catch(() => null));
   if ("error" in parsed) return c.json({ error: parsed.error }, 400);
   const { questions, answers } = parsed.value;
@@ -279,6 +264,7 @@ app.post("/mahalla/:code/attempt", async (c) => {
   const mahalla = await getMahalla(c.env.DB, c.req.param("code"));
   if (!mahalla) return c.json({ error: "Mahalla topilmadi" }, 404);
   if (mahalla.owner === user.id) return c.json({ error: "O'z mahallangizda o'ynab bo'lmaydi" }, 400);
+  if (await isBanned(c.env.DB, user.id)) return c.json({ error: BANNED_ERROR }, 403);
 
   const body = (await c.req.json().catch(() => null)) as { guesses?: Record<string, number>; wish?: string } | null;
   if (!body?.guesses || typeof body.guesses !== "object") return c.json({ error: "Noto'g'ri so'rov" }, 400);
@@ -335,16 +321,16 @@ app.post("/mahalla/:code/report", async (c) => {
   if (!Number.isInteger(idx) || !mahalla.questions[idx!] || !isCustom(mahalla.questions[idx!])) {
     return c.json({ error: "Faqat shaxsiy savolga shikoyat qilish mumkin" }, 400);
   }
+  if (await isBanned(c.env.DB, user.id)) return c.json({ error: BANNED_ERROR }, 403);
   await c.env.DB.prepare("INSERT OR IGNORE INTO reports (mahalla_code, question_idx, reporter_tg_id) VALUES (?, ?, ?)")
     .bind(mahalla.code, idx, user.id)
     .run();
   const r = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE mahalla_code = ? AND question_idx = ?")
     .bind(mahalla.code, idx)
     .first<{ n: number }>();
+  // Auto-hide also recalculates the stored scores, so the owner's dashboard matches the friends' own views.
   if ((r?.n ?? 0) >= REPORTS_TO_HIDE && !mahalla.hidden.includes(idx!)) {
-    await c.env.DB.prepare("UPDATE mahallas SET hidden_custom = ? WHERE code = ?")
-      .bind(JSON.stringify([...mahalla.hidden, idx]), mahalla.code)
-      .run();
+    await setQuestionHidden(c.env.DB, mahalla.code, idx!, true);
   }
   return c.json({ ok: true });
 });
@@ -366,10 +352,14 @@ app.get("/me/mahalla", async (c) => {
 
   // `seed` keeps each neighbour's house looking the same on every visit without exposing their Telegram id.
   const friends = results.map((a) => ({ seed: a.id, name: a.first_name, photo: a.photo_url, score10: a.score10, tier: a.tier }));
+  // Locking counts neighbours, not wishes: an admin hiding a wish never closes the choyxona again.
   const locked = wishesLocked(results.length);
   const wishes = locked
     ? []
-    : [...results].sort((a, b) => b.created_at - a.created_at).map((a) => ({ id: a.id, text: a.wish, author: a.first_name }));
+    : results
+        .filter((a) => !a.wish_hidden)
+        .sort((a, b) => b.created_at - a.created_at)
+        .map((a) => ({ id: a.id, text: a.wish, author: a.first_name }));
 
   return c.json({
     mahalla: {
@@ -395,6 +385,7 @@ app.post("/skin", async (c) => {
   const { skin: id } = ((await c.req.json().catch(() => ({}))) ?? {}) as { skin?: string };
   const skin = typeof id === "string" ? getSkin(id) : undefined;
   if (!skin) return c.json({ error: "Bunday ko'rinish yo'q" }, 400);
+  if (await isBanned(c.env.DB, user.id)) return c.json({ error: BANNED_ERROR }, 403);
   const row = await c.env.DB.prepare("SELECT code FROM mahallas WHERE owner_tg_id = ?").bind(user.id).first<{ code: string }>();
   if (!row) return c.json({ error: "Mahalla topilmadi" }, 404);
 
@@ -417,6 +408,7 @@ app.post("/skin", async (c) => {
 });
 
 app.post("/card", async (c) => {
+  if (await isBanned(c.env.DB, c.get("user").id)) return c.json({ error: BANNED_ERROR }, 403);
   if (c.req.header("content-type") !== "image/png") return c.json({ error: "PNG kerak" }, 400);
   const buf = await c.req.arrayBuffer();
   if (buf.byteLength === 0 || buf.byteLength > CARD_MAX_BYTES) return c.json({ error: "Rasm hajmi noto'g'ri" }, 400);

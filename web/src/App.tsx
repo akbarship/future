@@ -5,10 +5,12 @@ import { Loading } from "./components/Loading";
 import { Create } from "./pages/Create";
 import { Play } from "./pages/Play";
 import { Dashboard } from "./pages/Dashboard";
+import { Admin } from "./pages/Admin";
 
 type Screen =
   | { kind: "loading" }
   | { kind: "error"; message: string }
+  | { kind: "admin" }
   | { kind: "create" }
   | { kind: "dashboard" }
   | { kind: "play"; view: MahallaView };
@@ -23,6 +25,8 @@ export function App() {
         const m = await api.me();
         setMe(m);
         const sp = startParam();
+        // Non-admins who open startapp=admin just get their normal screen.
+        if (sp === "admin" && m.isAdmin) return setScreen({ kind: "admin" });
         if (sp?.startsWith("m_")) {
           const view = await api.mahalla(sp.slice(2));
           if (!view.isOwner) return setScreen({ kind: "play", view });
@@ -53,6 +57,8 @@ export function App() {
   const owner = { name: me.user.first_name, photo: me.user.photo_url ?? null };
 
   switch (screen.kind) {
+    case "admin":
+      return <Admin onExit={() => setScreen(me.mahallaCode ? { kind: "dashboard" } : { kind: "create" })} />;
     case "create":
       return <Create owner={owner} onDone={() => refreshMe().then(() => setScreen({ kind: "dashboard" }))} />;
     case "dashboard":

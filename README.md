@@ -81,6 +81,7 @@ npm run typecheck
 
 ## Admin (send to the bot from an ADMIN_IDS account)
 
+- `/admin` replies with a button that opens the admin panel (`startapp=admin`). It shows growth, the funnel, mahallas, reports, users (ban), payments (Stars refund) and sponsors. Only `ADMIN_IDS` get in; everyone else sees their normal screen.
 - `/sponsor_add @channel https://t.me/channel Channel title` adds a required channel. The bot must be an admin in that channel.
 - `/sponsor_off @channel`
 - `/sponsors`
@@ -98,7 +99,6 @@ npm run typecheck
 
 ## Known limits
 
-- If a custom question is hidden after 3 reports, the stored scores on the owner's dashboard keep the old value. The friend's own result view recalculates.
 - Any signed-in user can upload story cards up to 2 MB. Add a rate limit if R2 usage grows.
 - Owner pushes go straight to the Bot API (about 30 messages/sec per bot). Add a queue before a big launch.
 - Sponsor membership is checked live on every gate check and play. Add a cache before you turn sponsors on.

@@ -94,9 +94,26 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
 
 **Migrations are append-only now:** `0001_init.sql` is applied remotely. Never edit it; add `0002_…`.
 
+**Admin panel (built 2026-12-09, not committed or deployed yet):**
+- Open it with `startapp=admin` or the bot's `/admin` (admins only; not in the command menu). The server checks `ADMIN_IDS` on every `/api/admin/*` call.
+- Code:
+  - `server/admin.ts`: the Hono sub-app, mounted after the auth middleware.
+  - `server/access.ts`: `isAdmin`, `isBanned`, `parseSearch`.
+  - `server/db.ts`: admin SQL, `setQuestionHidden`, refund statements, sponsors.
+  - `web/src/pages/Admin.tsx` + `web/src/pages/admin/*`.
+- Tabs: Umumiy, Mahallalar, Shikoyatlar, Foydalanuvchilar, To'lovlar, Homiylar. Mahalla and user detail open as a drill-down.
+- Behaviour:
+  - Hiding or showing a custom question (admin or 3-report auto-hide) recalculates stored `score10`/`tier`. Showing it also clears its reports.
+  - Bans block create, play, report, card, skin and `pre_checkout_query`. Admins cannot be banned.
+  - Refund calls `refundStarPayment`, then marks `refunded_at` and takes the skin back. Stars totals exclude refunds.
+  - Every admin action is written to `admin_actions`.
+- Migration `0002_admin.sql` is applied **locally only**. Run `npm run db:migrate:remote` before deploying.
+- Local admin: `.dev.vars` `ADMIN_IDS` is empty. Use `npx wrangler pages dev --binding ADMIN_IDS=777`, then open `?dev=777&name=Admin&startapp=admin`.
+- Not yet tested: a real refund (needs a real Stars payment on the phone) and the Telegram `showConfirm` dialog.
+
 ## Left to do (in this order)
 
-1. **Admin panel.** The brief is `docs/handoff-admin-panel.md`. Plan it first, then wait for approval.
+1. **Admin panel:** the user reviews it and proofreads its Uzbek UI strings. Then commit, run the remote migration, deploy, and test a real refund on the phone.
 2. **Launch checks:**
    1. Phone test with a second Telegram account:
       - create a mahalla, the friend plays, the owner gets the push, the dashboard updates;
@@ -111,11 +128,11 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
 
 1. **Push queue.** Cloudflare Queues with a consumer Worker in `workers/push/`, ≤25 messages/sec, retry on 429.
 2. **Sponsor membership cache** before enabling sponsors.
-3. **`server/db.ts`** for all SQL.
+3. **`server/db.ts`** for all SQL. Started: the admin SQL lives there; the older routes in `app.ts` still use inline SQL.
 4. **Nightly D1 backup** (GitHub Action with `wrangler d1 export`).
 5. **R2 lifecycle:** delete `cards/` after 30 days.
 6. **Rate limit `POST /api/card`.**
-7. **Recalculate stored `score10`** when a custom question is hidden after reports.
+7. ~~Recalculate stored `score10` when a custom question is hidden after reports.~~ Done with the admin panel (`setQuestionHidden`).
 8. **aniqpay.uz** as a second payment provider for skins.
 9. **More seasons:** Ramadan / Hayit (around Feb 2027), Navruz.
 10. **Zoom and pan** for very large mahallas.
