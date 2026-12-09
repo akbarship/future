@@ -31,15 +31,16 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
   - Flow: `POST /api/skin` applies a free or owned skin, else returns a `createInvoiceLink` link. The bot's `successful_payment` writes `payments`, `skins_owned`, sets `mahallas.skin`.
   - `payments` has a `provider` column ('stars'), so aniqpay.uz can be added later without a schema change.
 - **Bot**: `/start` (deep link `m_`), push to the owner after each play ("Ali mahallangizga ko'chib keldi: 8/10, ko'chadosh." plus a choyxona hint), Stars `pre_checkout_query` / `successful_payment`, admin `/sponsor_add`, `/sponsor_off`, `/sponsors`, `/stats`.
-- **Story card**: 1080×1920 canvas. The mahalla scene is rendered with `renderToStaticMarkup` to an SVG image and painted under the text (no photos, so the canvas stays exportable). Uploaded to R2, served at `/api/card/:id`.
+- **Story card**: 1080×1920 canvas. The isometric town is rendered full-bleed with `renderToStaticMarkup(TownSvg)` in card mode (no text, no animation, no photos, so the canvas stays exportable) and painted under the text. `cardView` in `web/src/lib/shareCard.ts` frames the hovli (owner card) or the hovli plus the friend's house (friend card). Uploaded to R2, served at `/api/card/:id`.
 
 ## Visual direction (no "AI slop")
 
 - The whole scene is **hand-built SVG in code**, with no generated raster images.
-  - `web/src/scene/House.tsx`: parametric house (wall, roof type flat/gable/ayvon, door, windows, snow), seeded per neighbour so it is stable.
-  - `Milestone.tsx`: choyxona with so'ri, novvoyxona with tandir, bozor with arcade and awnings, maydon with basin and lamps.
-  - `MahallaScene.tsx`: night sky, horizon silhouette per skin, four rows with depth haze, the owner's hovli with a carved gate and lights, snowfall, "+N" overflow chips, empty plots.
-  - `palettes.ts`: the drawing side of each skin.
+  - The mahalla is an **isometric town map** (2:1 tiles, `TW=40`), like a city builder. Spec: `docs/superpowers/specs/2026-12-09-isometric-mahalla-map-design.md`.
+  - `shared/town.ts`: `layoutTown(code, crowd)` is a pure function. The owner's 3×3 hovli sits in the centre; tier bands go outward in rings (nextdoor nearest, far outermost), with a ring road after each band and a lane cross. The four milestone lots sit on the street band's diagonal corners. Every neighbour gets a real plot (no cap). A neighbour's `slot` is their index within their tier by attempt id, so earlier houses never move; the house look is `houseSeed(code, tier, slot)`.
+  - `web/src/scene/iso/`: `project.ts` (the projection), `shapes.ts` (plain draw data), `builders.ts` (house with flat/gable/ayvon roof, hovli, milestones with a locked "{n} qo'shni qoldi" chip, trees, lamps, ground motifs, the skin's frame), `buildTown.ts` (depth-sorted draw list), `camera.ts` (fit, clamp, zoom, pan, focus).
+  - `TownSvg.tsx`: renders the draw list (sky, stars, ground, items, SMIL walkers, smoke and twinkle). `TownMap.tsx`: the live map with pan, pinch, double-tap and wheel zoom, tap bubbles, LOD under 22px tiles, culling, the friend's arrival glide and marker, and "Mening hovlim" plus +/− controls. `SkinSwatch.tsx`: the skin picker preview.
+  - `palettes.ts`: the drawing side of each skin, including `frame` (poplars, domes, fort, citywall, rugs) and `groundMotif`.
 - Palette: indigo night, Samarkand turquoise, clay ochre, pomegranate red, lamp amber, snow white.
 - No emoji as artwork. Icons come from `web/src/components/Icon.tsx` (one stroke set).
 - Fonts: Unbounded (display) and Manrope (body), loaded in `web/index.html`.
@@ -49,7 +50,7 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
 
 - `web/` Vite + React + TS Mini App.
   - Pages: `Create.tsx`, `Play.tsx`, `Dashboard.tsx`. Shared components: `Icon`, `Loading`, `ShareActions`.
-  - Scene kit: `web/src/scene/`.
+  - Scene kit: `web/src/scene/` (isometric map: `TownMap`, `TownSvg`, `SkinSwatch`, `iso/`). Layout logic: `shared/town.ts`.
   - `lib/tg.ts` wraps `window.Telegram.WebApp` and is safe outside Telegram.
 - `server/app.ts` is the Hono API under `/api`:
   - routes: `/me`, `POST /mahalla`, `GET /mahalla/:code`, `POST /mahalla/:code/attempt`, `POST /mahalla/:code/report`, `GET /me/mahalla`, `POST /skin`, `POST /card`, `GET /gate`
@@ -86,11 +87,22 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
 - **Skin preview:** Ko'rinish shows the picked skin live on the scene before the owner applies or pays.
 - `initTelegram` calls `disableVerticalSwipes` (7.7+).
 
-**Checks:** typecheck is clean, 28 tests pass, the build has no warnings, and the impeccable detector reports nothing.
+**Isometric map (2026-12-09, committed, pushed and deployed):** the flat row scene (`MahallaScene`, `House`, `Milestone`, `ROW_CAPACITY`) is replaced by the explorable isometric map on Create (still), Play (live, with the friend's arrival) and Dashboard (live, with controls). The API now returns `slot` on `GET /mahalla/:code`, the attempt POST and `/me/mahalla` friends. Plan: `docs/superpowers/plans/2026-12-09-isometric-mahalla-map.md`.
+- A fresh final review (opus) found 0 critical and 2 important issues, both fixed:
+  - The moving layer's svg now paints outside its box (`overflow: visible`), so a pan shows no blank strip.
+  - Wheel zoom commits 150ms after the last tick (`web/src/scene/iso/settle.ts`), so animations resume.
+- Its 8 minors are deferred; see Known limits #12.
+- Local mobile-emulation perf with 300 neighbours:
+  - CPU 1×: pan ≈ 17.6ms per frame.
+  - CPU 4×: pan ≈ 20.4ms per frame.
+- Not yet tested on a real phone. The test is in Left to do 2.1.
+- `brand/` (logo and banner PNG and SVG) is still untracked: not part of this work, and it was never committed.
 
-**Scene capacity:** 22 neighbour houses are drawn (`ROW_CAPACITY` 4/5/6/7); the rest show as "+N" chips per row. The number of neighbours stored is unlimited.
+**Checks:** typecheck is clean, 71 tests pass (11 files), the build has no warnings, and the impeccable detector reports nothing.
 
-**Local dev:** `node scripts/seed-local.mjs` seeds owners 1000/1002/1003/1012/1040 with 0/2/3/12/40 neighbours. See `README.md` for the rest.
+**Scene capacity:** every neighbour gets a plot; the town grows outward in rings. Perf with 300 neighbours in mobile emulation: idle ≈ 18ms and pan ≈ 19ms per frame at CPU 1×. The map pauses animations while it moves and commits the view to React lazily.
+
+**Local dev:** `node scripts/seed-local.mjs [ownerId]` seeds owners 1000/1002/1003/1012/1040/1300 with 0/2/3/12/40/300 neighbours (pass an id to reseed one). See `README.md` for the rest.
 
 **Migrations are append-only now:** `0001_init.sql` is applied remotely. Never edit it; add `0002_…`.
 
@@ -119,7 +131,8 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
       - the sheet drag does not close the app, and the BackButton works;
       - skin preview, then buy with real Stars;
       - Telegram story, and saving the Instagram image.
-   2. **The user proofreads** the Uzbek: the 62 questions, tier and milestone names, bot texts and UI texts. This includes the dashboard v2 strings "Ko'rinish", "Ulashish", "Qo'yish", "Bepul", "Sizda", "ga olish" and "Mahallangizni ochgan hamma shunday ko'radi."
+      - the isometric map: pan and pinch never drag the sheet or close the app; tap bubbles; panning a 300-neighbour mahalla is smooth; the story card renders in Telegram iOS.
+   2. **The user proofreads** the Uzbek: the 62 questions, tier and milestone names, bot texts and UI texts. This includes the dashboard v2 strings "Ko'rinish", "Ulashish", "Qo'yish", "Bepul", "Sizda", "ga olish" and "Mahallangizni ochgan hamma shunday ko'radi.", and the map strings "Mening hovlim", "Suring va kattalashtiring", "{n} qo'shni qoldi", "Qo'shni", "Yaqinlashtirish" and "Uzoqlashtirish".
    3. Confirm the Cloudflare account is on **Workers Paid**. The free plan caps at 100k requests a day.
 3. Launch with **no** sponsor channels.
 
@@ -134,8 +147,22 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
 7. ~~Recalculate stored `score10` when a custom question is hidden after reports.~~ Done with the admin panel (`setQuestionHidden`).
 8. **aniqpay.uz** as a second payment provider for skins.
 9. **More seasons:** Ramadan / Hayit (around Feb 2027), Navruz.
-10. **Zoom and pan** for very large mahallas.
+10. ~~**Zoom and pan** for very large mahallas.~~ Done with the isometric map.
 11. **A named mascot** for the Instagram series. Candidate: a warm "mahalla oqsoqoli". It must have no fortune-telling.
+12. **Map follow-ups**, deferred from the final review. Check each one against the phone test first.
+    1. **Story card size:** cull the card to `cardView`. `shareCard.ts` renders every item: an 870KB SVG at 300 neighbours and 2.4MB at 1000. That risks the Telegram iOS `<img>` decode for big mahallas. Do this one first.
+    2. **Play page scroll:** a swipe or wheel over the friend's map (`.town-block` 58vh, `touch-action: none`) never scrolls the page. Options: a shorter map on Play, or wheel scrolls unless Ctrl is held.
+    3. **Stale friend slot:** in a race, it clamps onto another neighbour's plot in `buildTown.ts`.
+       - Fix: `crowd[me.tier] = max(crowd, slot + 1)`.
+       - In `GET /mahalla/:code`, take `tier` from the stored attempt row.
+    4. **Screen readers:** `role="img"` on the map box hides the "Mening hovlim" and +/− buttons from them. Move the role to `.town-layer`.
+    5. **Arrival glide timer:** a drag in its first 450ms does not cancel it.
+    6. **Commit during a gesture:** it can drop a few px of motion, because the layout effect resets `cur`.
+    7. **Duplicate gradient id:** `id="glow"` is used twice (still and motion svg). Suffix it with `uid`.
+    8. **Server slot test:** add one for `slotOf` and the attempt response's `slot`.
+    9. **Nits:**
+       - `.town-me` has no style.
+       - The first 8px of a drag are swallowed.
 
 ## Scale notes
 

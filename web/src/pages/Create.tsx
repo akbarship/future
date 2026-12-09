@@ -7,7 +7,9 @@ import { api } from "../lib/api";
 import { haptic } from "../lib/tg";
 import { Icon } from "../components/Icon";
 import { ShareActions } from "../components/ShareActions";
-import { SceneBlock } from "../scene/MahallaScene";
+import { TownMap } from "../scene/TownMap";
+
+const NOBODY = { nextdoor: 0, street: 0, mahalla: 0, far: 0 };
 
 type Step = "intro" | "answer" | "done";
 
@@ -26,6 +28,7 @@ export function Create({ owner, onDone }: Props) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [link, setLink] = useState("");
+  const [code, setCode] = useState("new");
   const name = owner.name;
 
   function start() {
@@ -69,6 +72,7 @@ export function Create({ owner, onDone }: Props) {
     try {
       const r = await api.createMahalla(slots, next as number[]);
       setLink(r.link);
+      setCode(r.code);
       haptic.ok();
       setStep("done");
     } catch (e) {
@@ -81,7 +85,7 @@ export function Create({ owner, onDone }: Props) {
   if (step === "intro") {
     return (
       <div className="page">
-        <SceneBlock owner={owner} houses={[]} skin={DEFAULT_SKIN} />
+        <TownMap className="town-block" mode="still" code="new" owner={owner} crowd={NOBODY} skin={DEFAULT_SKIN} />
         <h1>{name}, mahallangizni quring</h1>
         <p>
           O'zingiz haqingizda {TOTAL_QUESTIONS} ta savolga javob bering. Do'stlaringiz javobingizni topishga urinadi: kim ko'proq topsa, sizga
@@ -154,7 +158,7 @@ export function Create({ owner, onDone }: Props) {
 
   return (
     <div className="page">
-      <SceneBlock owner={owner} houses={[]} skin={DEFAULT_SKIN} />
+      <TownMap className="town-block" mode="still" code={code} owner={owner} crowd={NOBODY} skin={DEFAULT_SKIN} />
       <h1>Mahallangiz tayyor</h1>
       <p>
         Faqat qo'shnilar yetishmayapti. {WISH_UNLOCK} ta do'stingiz ko'chib kelsa, choyxona ochiladi va ular yozgan tilaklarni o'qiysiz.
@@ -167,7 +171,7 @@ export function Create({ owner, onDone }: Props) {
           title: `${name} mahallasida kim yashaydi?`,
           sub: `${TOTAL_QUESTIONS} ta savol. Meni qancha yaxshi bilsangiz, shuncha yaqin qo'shni bo'lasiz.`,
           footer: "Havola stikerini bosing",
-          scene: { owner: name, houses: [], skin: DEFAULT_SKIN },
+          scene: { code, owner: name, crowd: NOBODY, skin: DEFAULT_SKIN },
         }}
       />
       <button className="btn btn-line" onClick={onDone}>

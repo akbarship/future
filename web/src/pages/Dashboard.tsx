@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MILESTONES, WISH_UNLOCK } from "../../../shared/mahalla";
-import { tierLabel, type VerdictLine } from "../../../shared/score";
-import { api, type Dashboard as Data, type OwnedSkin } from "../lib/api";
+import { tierLabel, type TierId, type VerdictLine } from "../../../shared/score";
+import { api, type Dashboard as Data, type Friend, type OwnedSkin } from "../lib/api";
 import { haptic, openShare, payInvoice, useBackButton } from "../lib/tg";
 import { Icon, type IconName } from "../components/Icon";
 import { Loading } from "../components/Loading";
 import { ShareActions } from "../components/ShareActions";
 import { Sheet } from "../components/Sheet";
-import { MahallaScene, SCENE_H, SCENE_W, SkinSwatch, type SceneHouse } from "../scene/MahallaScene";
-import { paletteFor } from "../scene/palettes";
+import { SkinSwatch } from "../scene/SkinSwatch";
+import { TownMap, type NamedHouse } from "../scene/TownMap";
 
 type Tab = "friends" | "wishes" | "share";
 
@@ -107,7 +107,8 @@ export function Dashboard({ owner, onEditQuestions }: Props) {
   if (!data?.mahalla) return <Loading />;
 
   const { mahalla, friends, milestones, wishes, wishCount, wishesLocked, verdict, skins } = data;
-  const houses: SceneHouse[] = friends.map((f) => ({ seed: f.seed, name: f.name, photo: f.photo, tier: f.tier }));
+  const crowd = { nextdoor: 0, street: 0, mahalla: 0, far: 0 } as Record<TierId, number>;
+  for (const f of friends) crowd[f.tier]++;
   const next = milestones.next;
   const prevAt = next ? (MILESTONES[MILESTONES.findIndex((m) => m.id === next.id) - 1]?.at ?? 0) : 0;
   const shownSkin = preview ?? mahalla.skin;
@@ -147,7 +148,7 @@ export function Dashboard({ owner, onEditQuestions }: Props) {
 
   return (
     <div className="dash">
-      <DashScene owner={owner} houses={houses} skin={shownSkin} bottom={bottomH} />
+      <DashScene code={mahalla.code} owner={owner} friends={friends} crowd={crowd} skin={shownSkin} bottom={bottomH} />
 
       {friends.length === 0 && preview === null && (
         <button className="dash-chip" onClick={onEditQuestions}>
@@ -237,7 +238,7 @@ export function Dashboard({ owner, onEditQuestions }: Props) {
                     ? `${friends.length} ta qo'shni bor. Siz qanchalik yaqin yashaysiz?`
                     : `${mahalla.questionCount} ta savol. Meni qancha yaxshi bilsangiz, shuncha yaqin qo'shni bo'lasiz.`,
                   footer: "Havola stikerini bosing",
-                  scene: { owner: name, houses, skin: mahalla.skin },
+                  scene: { code: mahalla.code, owner: name, crowd, skin: mahalla.skin },
                 }}
               />
             )}
@@ -265,23 +266,13 @@ export function Dashboard({ owner, onEditQuestions }: Props) {
   );
 }
 
-/** The scene filling the screen above the bottom panel. Tall screens get more sky; short ones lose sky first. */
-function DashScene({ owner, houses, skin, bottom }: { owner: Props["owner"]; houses: SceneHouse[]; skin: string; bottom: number }) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [tall, setTall] = useState(true);
-  useLayoutEffect(() => {
-    const el = boxRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setTall(el.clientWidth / Math.max(1, el.clientHeight) < SCENE_W / SCENE_H));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const pal = paletteFor(skin);
+/** The town map filling the screen; the bottom panel covers its lower part, so the camera centres above it. */
+function DashScene(props: { code: string; owner: Props["owner"]; friends: Friend[]; crowd: Record<TierId, number>; skin: string; bottom: number }) {
+  const { code, owner, friends, crowd, skin, bottom } = props;
+  const named: NamedHouse[] = friends.map((f) => ({ tier: f.tier, slot: f.slot, name: f.name, photo: f.photo, score10: f.score10 }));
   return (
-    <div ref={boxRef} className="dash-scene" style={{ bottom: Math.max(0, bottom - 24), background: pal.sky[0] }}>
-      <div key={skin} className="dash-scene-fade">
-        <MahallaScene owner={owner} houses={houses} skin={skin} fit={tall ? "xMidYMax meet" : "xMidYMax slice"} />
-      </div>
+    <div className="dash-scene">
+      <TownMap mode="live" controls code={code} owner={owner} crowd={crowd} named={named} skin={skin} insets={{ top: 0, bottom }} />
     </div>
   );
 }

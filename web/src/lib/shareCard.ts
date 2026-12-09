@@ -1,18 +1,22 @@
 // 1080x1920 story card drawn on canvas. The same image goes to Telegram stories and Instagram stories.
-// The mahalla itself is the picture: the scene is rendered to SVG and painted under the text.
+// The mahalla itself is the picture: the town map is rendered to SVG (card mode: no text, no animation,
+// no photos) and painted under the text.
 
 import { createElement } from "react";
 import { APP_NAME } from "../../../shared/brand";
 import type { TierId } from "../../../shared/score";
-import { MahallaScene, SCENE_H, SCENE_W, type SceneHouse } from "../scene/MahallaScene";
+import { buildTown, type Scene } from "../scene/iso/buildTown";
+import { focusOn, type View } from "../scene/iso/camera";
+import { P, TW } from "../scene/iso/project";
 import { paletteFor } from "../scene/palettes";
+import { TownSvg } from "../scene/TownSvg";
 
 export interface CardScene {
-  owner: string; // name under the owner's house
-  houses: SceneHouse[];
-  count?: number;
-  overflow?: Partial<Record<TierId, number>>;
+  code: string;
+  owner: string; // name under the owner's hovli
+  crowd: Record<TierId, number>;
   skin: string;
+  me?: { tier: TierId; slot: number }; // a friend's card: their house is marked and framed with the hovli
 }
 
 export interface CardSpec {
@@ -25,8 +29,21 @@ export interface CardSpec {
 
 const W = 1080;
 const H = 1920;
-const SCENE_TOP = 420; // keeps the houses clear of the story UI at the top and bottom
-const SCALE = W / SCENE_W;
+const SCENE_FY = 0.64; // the town sits below the headline and above the footer
+
+/** Camera for the card: the hovli with the two closest bands, or the hovli and the friend's house together. */
+export function cardView(scene: Scene, kind: "owner" | "friend"): View {
+  const street = scene.town.bands.street;
+  const homeW = (2 * (street.start + street.rings) + 2) * TW;
+  const lim = { bounds: scene.bounds, minW: TW * 4, maxW: Infinity, aspect: H / W };
+  const mine = kind === "friend" ? scene.items.find((i) => i.hit?.kind === "house" && i.hit.me)?.anchor : undefined;
+  if (!mine) return focusOn(scene.home, homeW * 0.8, W, H, lim, SCENE_FY);
+  const [ax, ay] = scene.home;
+  const [bx, by] = mine;
+  // wide enough for both, with room around them; tall enough for both inside the town's half of the card
+  const w = Math.max(homeW * 0.7, Math.abs(ax - bx) * 1.5 + 4 * TW, (Math.abs(ay - by) + 4 * TW) * 2.4 * (W / H));
+  return focusOn([(ax + bx) / 2, (ay + by) / 2], w, W, H, lim, SCENE_FY);
+}
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
   const words = text.split(" ");
@@ -52,20 +69,17 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-async function sceneImage(scene: CardScene): Promise<HTMLImageElement> {
+async function sceneImage(card: CardScene): Promise<{ img: HTMLImageElement; name: [number, number] }> {
   // Loaded on demand: only people who share need the static renderer.
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const markup = renderToStaticMarkup(
-    createElement(MahallaScene, {
-      owner: { name: scene.owner, photo: null },
-      houses: scene.houses,
-      count: scene.count,
-      overflow: scene.overflow,
-      skin: scene.skin,
-      mode: "card",
-    }),
-  ).replace("<svg ", `<svg width="${W}" height="${Math.round(SCENE_H * SCALE)}" `);
-  return loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`);
+  const scene = buildTown({ code: card.code, crowd: card.crowd, skin: card.skin, mode: "card", owner: card.owner, me: card.me });
+  const view = cardView(scene, card.me ? "friend" : "owner");
+  const markup = renderToStaticMarkup(createElement(TownSvg, { scene, view, skin: card.skin, width: W, height: H }));
+  // The owner's name goes just in front of the hovli's gate.
+  const c = scene.town.centre;
+  const [gx, gy] = P(c + 2, c + 2);
+  const name: [number, number] = [((gx - view.x) * W) / view.w, ((gy - view.y) * H) / view.h + 56];
+  return { img: await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`), name };
 }
 
 export async function drawCard(spec: CardSpec): Promise<Blob> {
@@ -76,12 +90,11 @@ export async function drawCard(spec: CardSpec): Promise<Blob> {
   c.height = H;
   const ctx = c.getContext("2d")!;
 
-  // Sky above the scene, snow below it, so the picture runs edge to edge.
+  // The town map is the whole background, sky included.
   ctx.fillStyle = pal.sky[0];
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = pal.ground[3];
-  ctx.fillRect(0, SCENE_TOP + SCENE_H * SCALE - 4, W, H);
-  ctx.drawImage(await sceneImage(spec.scene), 0, SCENE_TOP, W, SCENE_H * SCALE);
+  const scene = await sceneImage(spec.scene);
+  ctx.drawImage(scene.img, 0, 0, W, H);
 
   const x = 84;
   let y = 300;
@@ -113,11 +126,18 @@ export async function drawCard(spec: CardSpec): Promise<Blob> {
     }
   }
 
-  // Owner's name under their house.
+  // Owner's name on a dark label in front of their hovli.
+  const ownerName = spec.scene.owner.trim().split(/\s+/)[0].slice(0, 14);
   ctx.textAlign = "center";
-  ctx.fillStyle = pal.snow;
   ctx.font = "800 32px Unbounded";
-  ctx.fillText(spec.scene.owner.trim().split(/\s+/)[0].slice(0, 14), W / 2, SCENE_TOP + 454 * SCALE);
+  const [nx, ny] = scene.name;
+  const nw = ctx.measureText(ownerName).width + 44;
+  ctx.fillStyle = "rgba(10, 14, 41, 0.72)";
+  ctx.beginPath();
+  ctx.roundRect(nx - nw / 2, ny - 40, nw, 58, 29);
+  ctx.fill();
+  ctx.fillStyle = pal.snow;
+  ctx.fillText(ownerName, nx, ny);
 
   // What to do next.
   const fy = H - 196;

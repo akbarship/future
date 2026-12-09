@@ -110,31 +110,8 @@ p .figure { color: var(--lamp); }
 
 .loading-mark { color: var(--lamp); display: inline-flex; animation: mh-pulse 1.6s ease-in-out infinite; }
 
-/* ---------- scene ---------- */
+/* ---------- shared keyframes ---------- */
 
-.scene { position: relative; margin: 0 calc(-1 * var(--pad)); }
-.mh-scene { display: block; width: 100%; height: auto; }
-.scene-foot { height: 36px; margin-top: -1px; pointer-events: none; }
-.scene + * { margin-top: -22px; position: relative; }
-
-.mh-flake { animation: mh-fall linear infinite; }
-.mh-win { animation: mh-glow 7s ease-in-out infinite; }
-.mh-win:nth-of-type(2n) { animation-delay: -2.3s; }
-.mh-win:nth-of-type(3n) { animation-delay: -4.6s; }
-.mh-bulb { animation: mh-twinkle 1.8s ease-in-out infinite; }
-.mh-arrive { animation: mh-arrive 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both; }
-
-@keyframes mh-fall {
-  from { transform: translate(0, -8px); }
-  to { transform: translate(8px, 474px); }
-}
-@keyframes mh-glow { 50% { opacity: 0.8; } }
-@keyframes mh-twinkle { 50% { opacity: 0.35; } }
-@keyframes mh-arrive {
-  from { transform: translateY(-46px); opacity: 0; }
-  60% { opacity: 1; }
-  to { transform: none; opacity: 1; }
-}
 @keyframes mh-pulse { 50% { opacity: 0.45; transform: scale(0.92); } }
 @keyframes mh-rise { from { opacity: 0; transform: translateY(8px); } }
 
@@ -384,16 +361,80 @@ p .figure { color: var(--lamp); }
 .wish > b { font-size: 15px; }
 
 
+/* ---------- town map (isometric, explorable) ---------- */
+
+.town { position: relative; overflow: hidden; user-select: none; -webkit-user-select: none; }
+.town-live { touch-action: none; cursor: grab; }
+.town-live:active { cursor: grabbing; }
+.town-layer { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
+.town-layer > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
+.town-still { will-change: transform; }
+.town-motion { pointer-events: none; }
+.town-moving .town-snow i { animation-play-state: paused; }
+.town-block { height: min(58vh, 460px); margin: 0 calc(-1 * var(--pad)); }
+.town-block + * { margin-top: 18px; }
+
+.town-drop { animation: town-drop 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.town-bubble { pointer-events: none; animation: mh-rise 0.2s ease-out both; }
+@keyframes town-drop {
+  0% { opacity: 0; transform: translateY(-70px); }
+  40% { opacity: 1; }
+  100% { transform: translateY(0); }
+}
+
+.town-snow { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.town-snow i { position: absolute; top: -6px; border-radius: 50%; background: #fff; opacity: 0.7; animation: town-fall linear infinite; }
+@keyframes town-fall { to { transform: translate(-18px, 110vh); } }
+
+.town-hint {
+  position: absolute;
+  top: calc(60px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: rgba(10, 14, 41, 0.62);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: mh-rise 0.3s ease-out 0.6s both;
+}
+
+.town-ctrl { position: absolute; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; transition: bottom 0.2s; }
+.town-zoom { display: flex; flex-direction: column; gap: 8px; }
+.town-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  background: rgba(10, 14, 41, 0.66);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  font: 700 13px var(--body);
+  cursor: pointer;
+}
+.town-btn:active { transform: scale(0.96); }
+.town-home { padding: 0 14px; }
+
 /* ---------- owner dashboard: scene + bottom sheet ---------- */
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .dash { position: fixed; inset: 0; overflow: hidden; background: var(--bg); }
 
-.dash-scene { position: absolute; top: 0; left: 0; right: 0; overflow: hidden; transition: background 0.35s; }
-.dash-scene-fade { position: absolute; inset: 0; animation: mh-fade 0.35s ease-out both; }
-.dash-scene .mh-scene { width: 100%; height: 100%; }
-@keyframes mh-fade { from { opacity: 0.2; } }
+.dash-scene { position: absolute; inset: 0; overflow: hidden; }
+.dash-scene > .town { position: absolute; inset: 0; }
 
 .dash-chip {
   position: absolute;
@@ -557,7 +598,7 @@ p .figure { color: var(--lamp); }
   background: var(--surface);
   transition: border-color 0.15s, transform 0.12s;
 }
-.swatch > svg { display: block; width: 100%; height: auto; border-radius: 8px; }
+.swatch > svg { display: block; width: 100%; height: auto; aspect-ratio: 64 / 56; border-radius: 8px; }
 .swatch small { display: inline-flex; align-items: center; gap: 3px; min-height: 16px; font-size: 11.5px; font-weight: 800; color: var(--lamp); }
 .swatch.on { border-color: var(--lamp); background: rgba(255, 197, 110, 0.1); }
 .swatch:active { transform: scale(0.96); }
@@ -651,5 +692,6 @@ button.admin-link:hover b { color: var(--turquoise-text); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-  .mh-flake { display: none; }
+  .town-snow { display: none; }
+  .town-drop, .town-bubble, .town-hint { animation: none; }
 }

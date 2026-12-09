@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MILESTONES, ROW_CAPACITY, WISH_UNLOCK, layout, milestoneState, wishesLocked } from "../shared/mahalla";
-import { tierFor } from "../shared/score";
+import { MILESTONES, WISH_UNLOCK, milestoneState, wishesLocked } from "../shared/mahalla";
 import { DEFAULT_SKIN, SKINS, getSkin } from "../shared/skins";
 
 describe("milestoneState", () => {
@@ -29,27 +28,6 @@ describe("wishesLocked", () => {
     expect(wishesLocked(0)).toBe(true);
     expect(wishesLocked(WISH_UNLOCK - 1)).toBe(true);
     expect(wishesLocked(WISH_UNLOCK)).toBe(false);
-  });
-});
-
-describe("layout", () => {
-  const friend = (score10: number, i: number) => ({ score10, tier: tierFor(score10), i });
-
-  it("puts each neighbour in the row of their tier", () => {
-    const rows = layout([friend(10, 0), friend(8, 1), friend(5, 2), friend(1, 3)]);
-    expect(rows.nextdoor.shown.map((f) => f.i)).toEqual([0]);
-    expect(rows.street.shown.map((f) => f.i)).toEqual([1]);
-    expect(rows.mahalla.shown.map((f) => f.i)).toEqual([2]);
-    expect(rows.far.shown.map((f) => f.i)).toEqual([3]);
-  });
-
-  it("caps a row and counts the rest", () => {
-    const many = Array.from({ length: ROW_CAPACITY.nextdoor + 5 }, (_, i) => friend(10, i));
-    const rows = layout(many);
-    expect(rows.nextdoor.shown).toHaveLength(ROW_CAPACITY.nextdoor);
-    expect(rows.nextdoor.more).toBe(5);
-    expect(rows.nextdoor.shown[0].i).toBe(0);
-    expect(rows.street.more).toBe(0);
   });
 });
 

@@ -5,11 +5,12 @@ import { parseMahallaInput } from "./mahallaInput";
 import { handleUpdate } from "./bot";
 import { admin } from "./admin";
 import { BANNED_ERROR, isAdmin, isBanned } from "./access";
-import { questionStats, setQuestionHidden } from "./db";
+import { questionStats, setQuestionHidden, slotOf } from "./db";
 import { APP_NAME } from "../shared/brand";
 import { isCustom, resolve, type MahallaQuestion } from "../shared/questions";
 import { scoreAttempt, tierLabel, verdict, TIERS, type TierId } from "../shared/score";
 import { milestoneState, wishesLocked, WISH_UNLOCK } from "../shared/mahalla";
+import { slotsOf } from "../shared/town";
 import { DEFAULT_SKIN, getSkin, SKINS } from "../shared/skins";
 import { checkWish } from "../shared/moderation";
 
@@ -237,9 +238,9 @@ app.get("/mahalla/:code", async (c) => {
   const owner = await c.env.DB.prepare("SELECT first_name, photo_url FROM users WHERE tg_id = ?")
     .bind(mahalla.owner)
     .first<{ first_name: string; photo_url: string | null }>();
-  const mine = await c.env.DB.prepare("SELECT guesses FROM attempts WHERE mahalla_code = ? AND friend_tg_id = ?")
+  const mine = await c.env.DB.prepare("SELECT id, guesses FROM attempts WHERE mahalla_code = ? AND friend_tg_id = ?")
     .bind(mahalla.code, user.id)
-    .first<{ guesses: string }>();
+    .first<{ id: number; guesses: string }>();
 
   const base = {
     code: mahalla.code,
@@ -251,7 +252,8 @@ app.get("/mahalla/:code", async (c) => {
   };
   if (!mine) return c.json({ ...base, result: null });
   const result = scoreAttempt(mahalla.answers, JSON.parse(mine.guesses), mahalla.hidden);
-  return c.json({ ...base, result: { ...result, tierLabel: tierLabel(result.tier), rank: await rankOf(c.env.DB, mahalla.code, result.score10) } });
+  const [rank, slot] = await Promise.all([rankOf(c.env.DB, mahalla.code, result.score10), slotOf(c.env.DB, mahalla.code, result.tier, mine.id)]);
+  return c.json({ ...base, result: { ...result, tierLabel: tierLabel(result.tier), rank, slot } });
 });
 
 app.get("/gate", async (c) => {
@@ -290,7 +292,11 @@ app.post("/mahalla/:code/attempt", async (c) => {
     .run();
   if (!ins.meta.changes) return c.json({ error: "Siz allaqachon o'ynagansiz" }, 409);
 
-  const [rank, crowd] = await Promise.all([rankOf(c.env.DB, mahalla.code, result.score10), crowdOf(c.env.DB, mahalla.code)]);
+  const [rank, crowd, slot] = await Promise.all([
+    rankOf(c.env.DB, mahalla.code, result.score10),
+    crowdOf(c.env.DB, mahalla.code),
+    slotOf(c.env.DB, mahalla.code, result.tier, ins.meta.last_row_id),
+  ]);
   const neighbours = Object.values(crowd).reduce((a, b) => a + b, 0);
 
   // A failed push must never break a play: it runs after the response and swallows its own errors.
@@ -302,7 +308,7 @@ app.post("/mahalla/:code/attempt", async (c) => {
     }).catch((e) => console.error("push", e)),
   );
 
-  return c.json({ ...result, tierLabel: tierLabel(result.tier), rank, crowd });
+  return c.json({ ...result, tierLabel: tierLabel(result.tier), rank, crowd, slot });
 });
 
 function pushText(name: string, score10: number, tier: string, neighbours: number): string {
@@ -351,7 +357,9 @@ app.get("/me/mahalla", async (c) => {
   const ownedIds = new Set(owned.results.map((o) => o.skin));
 
   // `seed` keeps each neighbour's house looking the same on every visit without exposing their Telegram id.
-  const friends = results.map((a) => ({ seed: a.id, name: a.first_name, photo: a.photo_url, score10: a.score10, tier: a.tier }));
+  // `slot` is the neighbour's plot within their tier on the town map (arrival order).
+  const slots = slotsOf(results);
+  const friends = results.map((a) => ({ seed: a.id, name: a.first_name, photo: a.photo_url, score10: a.score10, tier: a.tier, slot: slots.get(a.id) ?? 0 }));
   // Locking counts neighbours, not wishes: an admin hiding a wish never closes the choyxona again.
   const locked = wishesLocked(results.length);
   const wishes = locked

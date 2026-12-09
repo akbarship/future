@@ -2,3 +2,5 @@ node_modules
 dist
 .wrangler
 .dev.vars
+.superpowers/
+tsconfig.tsbuildinfo

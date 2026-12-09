@@ -1,5 +1,5 @@
 // Seeds fake mahallas into the LOCAL dev server through the API (x-dev-user header).
-// Run with the dev server up: node scripts/seed-local.mjs. Never point it at production.
+// Run with the dev server up: node scripts/seed-local.mjs [owner ids]. Never point it at production.
 const BASE = "http://localhost:8788/api";
 const CHAR = ["wake", "late", "food", "osh", "tea", "money", "reply"];
 const SEASON = ["dec31", "goal", "habit"];
@@ -32,11 +32,18 @@ const SIZES = [
   { owner: 1003, name: "Javlon", size: 3 },
   { owner: 1012, name: "Nodira", size: 12 },
   { owner: 1040, name: "Shoxrux", size: 40, custom: true },
+  { owner: 1300, name: "Lola", size: 300 },
 ];
 
+// Optional owner ids on the command line seed only those owners: node scripts/seed-local.mjs 1300
+const only = process.argv.slice(2).map(Number);
 let friendId = 5000;
 const out = {};
 for (const m of SIZES) {
+  if (only.length && !only.includes(m.owner)) {
+    friendId += m.size; // keep friend ids stable whichever owners are seeded
+    continue;
+  }
   const owner = { id: m.owner, first_name: m.name };
   await call(owner, "GET", "/me");
   const questions = [...CHAR, ...SEASON].map((id) => ({ id }));

@@ -50,6 +50,7 @@ export type Crowd = Record<TierId, number>;
 export interface AttemptResult extends ScoreResult {
   tierLabel: string;
   rank: number;
+  slot: number; // the viewer's plot within their tier on the town map
 }
 
 export interface MahallaView {
@@ -68,6 +69,7 @@ export interface Friend {
   photo: string | null;
   score10: number;
   tier: TierId;
+  slot: number;
 }
 
 export interface Wish {

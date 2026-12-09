@@ -6,7 +6,7 @@ import { haptic, openUrl } from "../lib/tg";
 import { Loading } from "../components/Loading";
 import { Icon } from "../components/Icon";
 import { ShareActions } from "../components/ShareActions";
-import { SceneBlock, anonymousCrowd, type SceneHouse } from "../scene/MahallaScene";
+import { TownMap, type NamedHouse } from "../scene/TownMap";
 import { Steps } from "./Create";
 
 type Step = "loading" | "gate" | "intro" | "guess" | "wish" | "reveal" | "result";
@@ -112,16 +112,16 @@ export function Play({ view, me, hasOwnMahalla, ownLink, onCreateOwn }: Props) {
   }
 
   if (step === "intro") {
-    const anon = anonymousCrowd(view.code, crowd);
+    const living = Object.values(crowd).reduce((a, b) => a + b, 0);
     return (
       <div className="page">
-        <SceneBlock owner={view.owner} houses={anon.houses} overflow={anon.overflow} count={anon.count} skin={view.skin} />
+        <TownMap className="town-block" mode="live" code={view.code} owner={view.owner} crowd={crowd} skin={view.skin} />
         <h1>{owner} mahallasi</h1>
         <p>
           {owner} o'zi haqida {qs.length} ta savolga javob berdi. Uni qanchalik bilasiz? Qancha ko'p topsangiz, mahallasida shuncha yaqin qo'shni
           bo'lasiz.
         </p>
-        {anon.count > 0 && <p className="hint">Bu yerda allaqachon {anon.count} ta qo'shni yashaydi.</p>}
+        {living > 0 && <p className="hint">Bu yerda allaqachon {living} ta qo'shni yashaydi.</p>}
         <button className="btn btn-primary" onClick={() => setStep("guess")}>
           Boshladik
         </button>
@@ -225,15 +225,12 @@ export function Play({ view, me, hasOwnMahalla, ownLink, onCreateOwn }: Props) {
 
   if (!result) return null;
 
-  // The viewer's own house first, then the other neighbours without names.
-  const others = { ...crowd, [result.tier]: Math.max(0, crowd[result.tier] - 1) };
-  const anon = anonymousCrowd(view.code, others);
-  const mine: SceneHouse = { seed: me.id, name: me.first_name, photo: me.photo_url ?? null, tier: result.tier, me: true };
-  const houses = [mine, ...anon.houses];
+  // The viewer's own house; the other neighbours are anonymous houses from the counts.
+  const mine: NamedHouse = { tier: result.tier, slot: result.slot, name: me.first_name, photo: null, score10: result.score10 };
 
   return (
     <div className="page">
-      <SceneBlock owner={view.owner} houses={houses} overflow={anon.overflow} count={anon.count + 1} skin={view.skin} arriving={fresh} />
+      <TownMap className="town-block" mode="live" code={view.code} owner={view.owner} crowd={crowd} skin={view.skin} me={mine} arriving={fresh} />
       <h1>{result.tierLabel}</h1>
       <p>
         {owner}ni <b className="figure">{result.score10}/10</b> bildingiz. Uning mahallasida {result.rank}-o'rindasiz.
@@ -248,7 +245,7 @@ export function Play({ view, me, hasOwnMahalla, ownLink, onCreateOwn }: Props) {
             big: `${result.score10}/10`,
             sub: `${result.tierLabel}. Siz meni qanchalik bilasiz?`,
             footer: "Havola stikerini bosing",
-            scene: { owner, houses, overflow: anon.overflow, count: anon.count + 1, skin: view.skin },
+            scene: { code: view.code, owner, crowd, skin: view.skin, me: { tier: result.tier, slot: result.slot } },
           }}
         />
       ) : (

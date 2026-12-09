@@ -7,6 +7,15 @@ import { DEFAULT_SKIN, getSkin } from "../shared/skins";
 import type { Search } from "./access";
 
 export const PAGE = 50;
+
+/** A neighbour's plot within their tier: how many in the same tier arrived before them. */
+export async function slotOf(db: D1Database, code: string, tier: TierId, attemptId: number): Promise<number> {
+  const r = await db
+    .prepare("SELECT COUNT(*) AS n FROM attempts WHERE mahalla_code = ? AND tier = ? AND id < ?")
+    .bind(code, tier, attemptId)
+    .first<{ n: number }>();
+  return r?.n ?? 0;
+}
 const BATCH = 100;
 
 const n0 = (v: number | null | undefined) => v ?? 0;
