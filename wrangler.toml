@@ -4,16 +4,14 @@ pages_build_output_dir = "dist"
 
 [vars]
 # Both come from the new bot in BotFather: the bot's username (no @) and the Mini App short name from /newapp.
-# Placeholders until the bot exists.
-BOT_USERNAME = "mahallam_bot"
-APP_SHORT_NAME = "app"
+BOT_USERNAME = "mmahallam_bot"
+APP_SHORT_NAME = "mahallam"
 
 # Create with: npx wrangler d1 create mahallam  (then paste its database_id here)
-# The zero id is a placeholder: local dev works with it, a remote deploy does not.
 [[d1_databases]]
 binding = "DB"
 database_name = "mahallam"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "ad7dd1b2-d06f-4b75-8769-6f302bf52358"
 migrations_dir = "migrations"
 
 # Create with: npx wrangler r2 bucket create mahallam-cards
