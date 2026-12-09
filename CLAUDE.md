@@ -94,7 +94,7 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
 
 **Migrations are append-only now:** `0001_init.sql` is applied remotely. Never edit it; add `0002_…`.
 
-**Admin panel (built 2026-12-09, not committed or deployed yet):**
+**Admin panel (`ef8e272`, deployed 2026-12-09; `0002_admin.sql` applied remotely):**
 - Open it with `startapp=admin` or the bot's `/admin` (admins only; not in the command menu). The server checks `ADMIN_IDS` on every `/api/admin/*` call.
 - Code:
   - `server/admin.ts`: the Hono sub-app, mounted after the auth middleware.
@@ -107,13 +107,12 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
   - Bans block create, play, report, card, skin and `pre_checkout_query`. Admins cannot be banned.
   - Refund calls `refundStarPayment`, then marks `refunded_at` and takes the skin back. Stars totals exclude refunds.
   - Every admin action is written to `admin_actions`.
-- Migration `0002_admin.sql` is applied **locally only**. Run `npm run db:migrate:remote` before deploying.
 - Local admin: `.dev.vars` `ADMIN_IDS` is empty. Use `npx wrangler pages dev --binding ADMIN_IDS=777`, then open `?dev=777&name=Admin&startapp=admin`.
 - Not yet tested: a real refund (needs a real Stars payment on the phone) and the Telegram `showConfirm` dialog.
 
 ## Left to do (in this order)
 
-1. **Admin panel:** the user reviews it and proofreads its Uzbek UI strings. Then commit, run the remote migration, deploy, and test a real refund on the phone.
+1. **Admin panel:** the user proofreads its Uzbek UI strings and tests it on the phone: `/admin`, a ban, and a real Stars refund.
 2. **Launch checks:**
    1. Phone test with a second Telegram account:
       - create a mahalla, the friend plays, the owner gets the push, the dashboard updates;
