@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MILESTONES, WISH_UNLOCK } from "../../../shared/mahalla";
+import { ownerInvite } from "../../../shared/chat";
 import { tierLabel, type TierId, type VerdictLine } from "../../../shared/score";
 import { api, type Dashboard as Data, type Friend, type OwnedSkin } from "../lib/api";
 import { haptic, openShare, payInvoice, useBackButton } from "../lib/tg";
@@ -112,7 +113,7 @@ export function Dashboard({ owner, onEditQuestions }: Props) {
   const next = milestones.next;
   const prevAt = next ? (MILESTONES[MILESTONES.findIndex((m) => m.id === next.id) - 1]?.at ?? 0) : 0;
   const shownSkin = preview ?? mahalla.skin;
-  const shareText = `${name} o'zi haqida ${mahalla.questionCount} ta savolga javob berdi. Uni qanchalik bilasiz? Ko'p topsangiz, mahallasida yaqin qo'shni bo'lasiz.`;
+  const shareText = ownerInvite(mahalla.questionCount);
 
   const peek = (
     <div className="dash-peek">

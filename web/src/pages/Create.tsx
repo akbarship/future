@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { MAX_CUSTOM, TOTAL_QUESTIONS, deal, getPool, isCustom, swap, type CustomQuestion, type MahallaQuestion } from "../../../shared/questions";
 import { WISH_UNLOCK } from "../../../shared/mahalla";
+import { ownerInvite } from "../../../shared/chat";
 import { DEFAULT_SKIN } from "../../../shared/skins";
 import { checkCustomQuestion, LIMITS } from "../../../shared/moderation";
 import { api } from "../lib/api";
@@ -166,7 +167,7 @@ export function Create({ owner, onDone }: Props) {
       <ShareActions
         link={link}
         cta="Do'stlarni chaqirish"
-        shareText={`${name} o'zi haqida ${TOTAL_QUESTIONS} ta savolga javob berdi. Uni qanchalik bilasiz? Ko'p topsangiz, mahallasida yaqin qo'shni bo'lasiz.`}
+        shareText={ownerInvite(TOTAL_QUESTIONS)}
         card={{
           title: `${name} mahallasida kim yashaydi?`,
           sub: `${TOTAL_QUESTIONS} ta savol. Meni qancha yaxshi bilsangiz, shuncha yaqin qo'shni bo'lasiz.`,

@@ -9,7 +9,8 @@ import { questionStats, setQuestionHidden, slotOf } from "./db";
 import { APP_NAME } from "../shared/brand";
 import { isCustom, resolve, type MahallaQuestion } from "../shared/questions";
 import { scoreAttempt, tierLabel, verdict, TIERS, type TierId } from "../shared/score";
-import { milestoneState, wishesLocked, WISH_UNLOCK } from "../shared/mahalla";
+import { milestoneState, wishesLocked } from "../shared/mahalla";
+import { pushText } from "../shared/chat";
 import { slotsOf } from "../shared/town";
 import { DEFAULT_SKIN, getSkin, SKINS } from "../shared/skins";
 import { checkWish } from "../shared/moderation";
@@ -304,20 +305,12 @@ app.post("/mahalla/:code/attempt", async (c) => {
     tg(c.env.BOT_TOKEN, "sendMessage", {
       chat_id: mahalla.owner,
       text: pushText(user.first_name, result.score10, tierLabel(result.tier), neighbours),
-      reply_markup: { inline_keyboard: [[{ text: "Mahallamni ko'rish", url: appLink(c.env.BOT_USERNAME, c.env.APP_SHORT_NAME, "me") }]] },
+      reply_markup: { inline_keyboard: [[{ text: "🏡 Mahallamni ko'rish", url: appLink(c.env.BOT_USERNAME, c.env.APP_SHORT_NAME, "me") }]] },
     }).catch((e) => console.error("push", e)),
   );
 
   return c.json({ ...result, tierLabel: tierLabel(result.tier), rank, crowd, slot });
 });
-
-function pushText(name: string, score10: number, tier: string, neighbours: number): string {
-  const head = `${name} mahallangizga ko'chib keldi: ${score10}/10, ${tier.toLowerCase()}.`;
-  if (neighbours === WISH_UNLOCK) return `${head}\nChoyxona ochildi. Qo'shnilar tilagini o'qishingiz mumkin.`;
-  const next = milestoneState(neighbours).next;
-  if (neighbours < WISH_UNLOCK && next) return `${head}\nChoyxona ochilishiga yana ${next.left} ta qo'shni qoldi.`;
-  return `${head}\nYangi tilak ham bor.`;
-}
 
 app.post("/mahalla/:code/report", async (c) => {
   const user = c.get("user");

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LIMITS } from "../../../shared/moderation";
 import { WISH_UNLOCK } from "../../../shared/mahalla";
+import { friendInvite } from "../../../shared/chat";
 import { api, ApiError, type AttemptResult, type Crowd, type MahallaView, type Sponsor } from "../lib/api";
 import { haptic, openUrl } from "../lib/tg";
 import { Loading } from "../components/Loading";
@@ -239,7 +240,7 @@ export function Play({ view, me, hasOwnMahalla, ownLink, onCreateOwn }: Props) {
         <ShareActions
           link={ownLink}
           cta="O'z mahallamga chaqirish"
-          shareText={`Men ${owner}ni ${result.score10}/10 bildim. Siz meni qanchalik bilasiz?`}
+          shareText={friendInvite(owner, result.score10)}
           card={{
             title: `Men ${owner} mahallasida`,
             big: `${result.score10}/10`,

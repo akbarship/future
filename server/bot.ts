@@ -63,10 +63,10 @@ export async function handleUpdate(env: Env, update: Update): Promise<void> {
     await say(env, {
       chat_id: msg.chat.id,
       text: isFriend
-        ? "Do'stingiz o'zi haqida 10 ta savolga javob berdi. Uni qanchalik bilasiz? Qancha ko'p topsangiz, mahallasida shuncha yaqin qo'shni bo'lasiz."
-        : `${APP_NAME}\n\nO'zingiz haqingizda 10 ta savolga javob bering. Do'stlaringiz taxmin qiladi: kim ko'proq topsa, mahallangizda sizga shuncha yaqin yashaydi.`,
+        ? "👋 Assalomu alaykum!\n\nDo'stingiz sizni mahallasiga chaqiryapti 🏡\nU o'zi haqida 10 ta savolga javob berdi. Uni qanchalik bilasiz? 🤔\nQancha ko'p topsangiz, shuncha yaqin qo'shni bo'lasiz 🤝💛"
+        : `🏡 ${APP_NAME}\n\nAssalomu alaykum! 😊\nO'zingiz haqingizda 10 ta savolga javob bering ✍️ Do'stlaringiz taxmin qiladi: kim ko'proq topsa, mahallangizda sizga shuncha yaqin yashaydi 🤝\n\nKeling, mahallangizni quramiz 💛`,
       reply_markup: {
-        inline_keyboard: [[{ text: isFriend ? "O'ynash" : "Mahallamni qurish", url: appLink(env.BOT_USERNAME, env.APP_SHORT_NAME, param) }]],
+        inline_keyboard: [[{ text: isFriend ? "🚪 Mahallaga kirish" : "🏡 Mahallamni qurish", url: appLink(env.BOT_USERNAME, env.APP_SHORT_NAME, param) }]],
       },
     });
     return;
@@ -89,8 +89,8 @@ async function onPaid(env: Env, msg: Message) {
 
   await say(env, {
     chat_id: msg.chat.id,
-    text: `Tayyor. Mahallangiz endi "${p.skin.label}" uslubida.`,
-    reply_markup: { inline_keyboard: [[{ text: "Ko'rish", url: appLink(env.BOT_USERNAME, env.APP_SHORT_NAME, "me") }]] },
+    text: `🎉 Tayyor! Mahallangiz endi "${p.skin.label}" uslubida ✨\nMahallangizni ochgan hamma shunday ko'radi 😊`,
+    reply_markup: { inline_keyboard: [[{ text: "👀 Ko'rish", url: appLink(env.BOT_USERNAME, env.APP_SHORT_NAME, "me") }]] },
   });
 }
 

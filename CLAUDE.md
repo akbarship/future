@@ -30,7 +30,7 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
   - Everyone who opens the mahalla sees the chosen skin.
   - Flow: `POST /api/skin` applies a free or owned skin, else returns a `createInvoiceLink` link. The bot's `successful_payment` writes `payments`, `skins_owned`, sets `mahallas.skin`.
   - `payments` has a `provider` column ('stars'), so aniqpay.uz can be added later without a schema change.
-- **Bot**: `/start` (deep link `m_`), push to the owner after each play ("Ali mahallangizga ko'chib keldi: 8/10, ko'chadosh." plus a choyxona hint), Stars `pre_checkout_query` / `successful_payment`, admin `/sponsor_add`, `/sponsor_off`, `/sponsors`, `/stats`.
+- **Bot**: `/start` (deep link `m_`), push to the owner after each play ("🏡 Ali mahallangizga ko'chib keldi! 🎯 8/10 · ko'chadosh" plus a choyxona hint), Stars `pre_checkout_query` / `successful_payment`, admin `/sponsor_add`, `/sponsor_off`, `/sponsors`, `/stats`.
 - **Story card**: 1080×1920 canvas. The isometric town is rendered full-bleed with `renderToStaticMarkup(TownSvg)` in card mode (no text, no animation, no photos, so the canvas stays exportable) and painted under the text. `cardView` in `web/src/lib/shareCard.ts` frames the hovli (owner card) or the hovli plus the friend's house (friend card). Uploaded to R2, served at `/api/card/:id`.
 
 ## Visual direction (no "AI slop")
@@ -43,6 +43,10 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
   - `palettes.ts`: the drawing side of each skin, including `frame` (poplars, domes, fort, citywall, rugs) and `groundMotif`.
 - Palette: indigo night, Samarkand turquoise, clay ochre, pomegranate red, lamp amber, snow white.
 - No emoji as artwork. Icons come from `web/src/components/Icon.tsx` (one stroke set).
+- **Chat texts are warm, with emojis** (user's call, 2026-12-09). This covers bot messages, the push, the share message and the story caption, all in `shared/chat.ts` or `server/bot.ts`.
+  - The owner's share message is a first-person invitation: "🏡 Mahallamga kirib ko'ring!"
+  - The Mini App UI and the story card canvas stay emoji-free.
+  - Never use 🎄 or 🎅 (Archa) or 🔮 (fortune-telling).
 - Fonts: Unbounded (display) and Manrope (body), loaded in `web/index.html`.
 - The `impeccable` skill was used only for its quality floor. Its formal new-work flow (PRODUCT.md, concept-seed, direction contract) was **not** run.
 
@@ -61,7 +65,7 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
   - `server/telegram.ts`: plain-fetch Bot API client
   - `server/mahallaInput.ts`: create-body validation
 - `functions/api/[[route]].ts`: the Pages Functions entry.
-- `shared/` (client and server): `brand.ts`, `questions.ts`, `score.ts`, `mahalla.ts`, `skins.ts`, `moderation.ts`.
+- `shared/` (client and server): `brand.ts`, `chat.ts` (share invites, owner push), `questions.ts`, `score.ts`, `mahalla.ts`, `skins.ts`, `moderation.ts`.
 - D1 schema: `migrations/0001_init.sql`, edited in place because nothing is deployed yet. Tables: `users`, `mahallas`, `attempts`, `skins_owned`, `payments`, `sponsors`, `reports`.
 - Scoring is server-side only. The owner's answers never reach a friend before the friend submits. A friend sees other neighbours only as anonymous counts (`crowd`); names are shown only to the owner.
 - Two already-approved fixes are done:
@@ -98,7 +102,7 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
 - Not yet tested on a real phone. The test is in Left to do 2.1.
 - `brand/` (logo and banner PNG and SVG) is still untracked: not part of this work, and it was never committed.
 
-**Checks:** typecheck is clean, 71 tests pass (11 files), the build has no warnings, and the impeccable detector reports nothing.
+**Checks:** typecheck is clean, 76 tests pass (12 files), the build has no warnings, and the impeccable detector reports nothing.
 
 **Scene capacity:** every neighbour gets a plot; the town grows outward in rings. Perf with 300 neighbours in mobile emulation: idle ≈ 18ms and pan ≈ 19ms per frame at CPU 1×. The map pauses animations while it moves and commits the view to React lazily.
 
@@ -133,6 +137,7 @@ Repo: https://github.com/akbarship/future (branch `main`). Setup and admin comma
       - Telegram story, and saving the Instagram image.
       - the isometric map: pan and pinch never drag the sheet or close the app; tap bubbles; panning a 300-neighbour mahalla is smooth; the story card renders in Telegram iOS.
    2. **The user proofreads** the Uzbek: the 62 questions, tier and milestone names, bot texts and UI texts. This includes the dashboard v2 strings "Ko'rinish", "Ulashish", "Qo'yish", "Bepul", "Sizda", "ga olish" and "Mahallangizni ochgan hamma shunday ko'radi.", and the map strings "Mening hovlim", "Suring va kattalashtiring", "{n} qo'shni qoldi", "Qo'shni", "Yaqinlashtirish" and "Uzoqlashtirish".
+      - It also includes the warm chat texts: `shared/chat.ts` (share invites, push) and `server/bot.ts` (`/start` for the owner and the friend, the payment success message, and the buttons "🏡 Mahallamni qurish", "🚪 Mahallaga kirish", "👀 Ko'rish" and "🏡 Mahallamni ko'rish").
    3. Confirm the Cloudflare account is on **Workers Paid**. The free plan caps at 100k requests a day.
 3. Launch with **no** sponsor channels.
 
