@@ -1,5 +1,6 @@
 // Thin wrapper over window.Telegram.WebApp. Every call is safe outside Telegram (dev in a browser).
 
+import { useEffect, useRef } from "react";
 import { APP_NAME } from "../../../shared/brand";
 
 interface WebApp {
@@ -16,6 +17,8 @@ interface WebApp {
   shareToStory?(mediaUrl: string, params?: { text?: string; widget_link?: { url: string; name?: string } }): void;
   downloadFile?(params: { url: string; file_name: string }, cb?: (accepted: boolean) => void): void;
   isVersionAtLeast?(v: string): boolean;
+  disableVerticalSwipes?(): void;
+  BackButton?: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   HapticFeedback?: {
     impactOccurred(style: "light" | "medium" | "heavy" | "rigid" | "soft"): void;
     notificationOccurred(type: "error" | "success" | "warning"): void;
@@ -37,6 +40,25 @@ export function initTelegram() {
   webApp.expand();
   webApp.setHeaderColor?.("#0a0e29");
   webApp.setBackgroundColor?.("#12163a");
+  // Dragging the dashboard sheet down must not close the Mini App (Bot API 7.7+).
+  if (webApp.isVersionAtLeast?.("7.7")) webApp.disableVerticalSwipes?.();
+}
+
+/** Shows Telegram's back button while `active`; outside Telegram it does nothing. */
+export function useBackButton(active: boolean, onBack: () => void) {
+  const handler = useRef(onBack);
+  handler.current = onBack;
+  useEffect(() => {
+    const bb = webApp?.BackButton;
+    if (!active || !bb || !webApp?.isVersionAtLeast?.("6.1")) return;
+    const h = () => handler.current();
+    bb.onClick(h);
+    bb.show();
+    return () => {
+      bb.offClick(h);
+      bb.hide();
+    };
+  }, [active]);
 }
 
 /** start_param from Telegram, or ?startapp= in a dev browser. */

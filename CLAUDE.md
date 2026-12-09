@@ -85,6 +85,15 @@ Nothing is committed. Everything is uncommitted on `main`.
 - `README.md` is rewritten for Mahallam.
 - The scripts are not in the repo: the seed script is `seed.mjs` (API with `x-dev-user`), and the screenshots come from `shoot.mjs` (a raw CDP driver for `/usr/bin/google-chrome`).
 
+**Dashboard v2 (2026-12-09, approved plan, not yet deployed):**
+- The owner dashboard is a full-screen scene with a draggable bottom sheet (`web/src/components/Sheet.tsx`). It handles touch, mouse, a pull-down from the top, the Telegram BackButton and Escape.
+- The peek shows the title, the milestone, "Do'stlarni chaqirish" and 4 tiles: Story, Qo'shnilar, Tilaklar, Ko'rinish.
+- The open sheet has 3 tabs: Qo'shnilar (with fikr), Tilaklar and Ulashish.
+- **Skin preview:** the Ko'rinish tile opens a skin bar, and the scene shows the picked skin live before the owner applies it or pays.
+- `initTelegram` calls `disableVerticalSwipes` (7.7+), so the sheet drag does not close the app.
+- `wrangler.toml` now holds the real D1 id and bot (`mmahallam_bot` / `mahallam`). Deployed at https://mahallam.pages.dev.
+- New strings to proofread: "Ko'rinish", "Ulashish", "Qo'yish", "Bepul", "Sizda", "ga olish", "Mahallangizni ochgan hamma shunday ko'radi."
+
 ## Left to do (in this order)
 
 1. **Commit**, only when the user asks.

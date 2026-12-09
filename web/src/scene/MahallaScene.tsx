@@ -26,6 +26,8 @@ interface Props {
   mode?: "live" | "card";
   /** Plays the moving-in animation on the viewer's own house. */
   arriving?: boolean;
+  /** SVG preserveAspectRatio, for a scene that fills a box of any shape (the dashboard). */
+  fit?: string;
 }
 
 export const SCENE_W = 390;
@@ -62,7 +64,7 @@ function shortName(name: string): string {
   return first.length > 9 ? `${first.slice(0, 8)}…` : first;
 }
 
-export function MahallaScene({ owner, houses, count, overflow, skin, mode = "live", arriving }: Props) {
+export function MahallaScene({ owner, houses, count, overflow, skin, mode = "live", arriving, fit }: Props) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const pal = paletteFor(skin);
   const live = mode === "live";
@@ -77,6 +79,7 @@ export function MahallaScene({ owner, houses, count, overflow, skin, mode = "liv
       className="mh-scene"
       viewBox={`0 0 ${SCENE_W} ${SCENE_H}`}
       xmlns="http://www.w3.org/2000/svg"
+      preserveAspectRatio={fit}
       role="img"
       aria-label={`${owner.name} mahallasi, ${total} qo'shni`}
     >

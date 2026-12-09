@@ -10,10 +10,12 @@ interface Props {
   shareText: string;
   /** Label of the main button. */
   cta?: string;
+  /** False hides the main "send" button, for places that already show it. */
+  primary?: boolean;
 }
 
 /** Sends the link to Telegram chats, and makes the story picture for Telegram or Instagram. */
-export function ShareActions({ card, link, shareText, cta = "Telegramda yuborish" }: Props) {
+export function ShareActions({ card, link, shareText, cta = "Telegramda yuborish", primary = true }: Props) {
   const [busy, setBusy] = useState<"tg" | "ig" | null>(null);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -51,10 +53,12 @@ export function ShareActions({ card, link, shareText, cta = "Telegramda yuborish
 
   return (
     <div className="share">
-      <button className="btn btn-primary" disabled={!!busy} onClick={() => openShare(link, shareText)}>
-        <Icon name="send" />
-        {cta}
-      </button>
+      {primary && (
+        <button className="btn btn-primary" disabled={!!busy} onClick={() => openShare(link, shareText)}>
+          <Icon name="send" />
+          {cta}
+        </button>
+      )}
       <div className="share-row">
         <button className="btn btn-line" disabled={!!busy} onClick={() => story("ig")}>
           <Icon name="image" />
